@@ -3,8 +3,13 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   inspectPlatformPath,
+  isPlatformInstallDir,
+  isValidMofoxInstallDir,
   openExternalUrl,
   openFile,
+  openLocalPath,
+  requireMofoxInstallDir,
+  requirePlatformInstallDir,
 } from '../../../src/main/services/common-service';
 import type { BotPlatform } from '../../../src/shared/domain/bot-platform';
 
@@ -166,5 +171,113 @@ describe('openExternalUrl', () => {
       code: 'IO_ERROR',
       message: 'No application associated with the URL',
     });
+  });
+});
+
+describe('requireMofoxInstallDir', () => {
+  it('returns the resolved directory when main.py exists', async () => {
+    const root = await createTemporaryDirectory();
+    await writeFile(join(root, 'main.py'), 'print("hello")');
+
+    await expect(requireMofoxInstallDir(root, '主程序路径')).resolves.toBe(root);
+  });
+
+  it('rejects a directory without main.py', async () => {
+    const root = await createTemporaryDirectory();
+
+    await expect(requireMofoxInstallDir(root, '主程序路径')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      message: '所选目录不是有效的 Neo-MoFox 安装目录（缺少 main.py）',
+    });
+  });
+
+  it('rejects a missing directory', async () => {
+    const root = await createTemporaryDirectory();
+
+    await expect(requireMofoxInstallDir(join(root, 'missing'), '主程序路径')).rejects.toMatchObject(
+      { code: 'NOT_FOUND' },
+    );
+  });
+});
+
+describe('isValidMofoxInstallDir', () => {
+  it('accepts a directory containing main.py', async () => {
+    const root = await createTemporaryDirectory();
+    await writeFile(join(root, 'main.py'), 'print("hello")');
+
+    await expect(isValidMofoxInstallDir(root)).resolves.toBe(true);
+  });
+
+  it('rejects a directory without main.py or a missing directory', async () => {
+    const root = await createTemporaryDirectory();
+
+    await expect(isValidMofoxInstallDir(root)).resolves.toBe(false);
+    await expect(isValidMofoxInstallDir(join(root, 'missing'))).resolves.toBe(false);
+  });
+});
+
+describe('isPlatformInstallDir', () => {
+  it('accepts a directory resolvable against the platform start entry', async () => {
+    const root = await createTemporaryDirectory();
+    const directory = join(root, 'snowluma');
+    await mkdir(directory);
+    await writeFile(join(directory, 'index.mjs'), 'export {}');
+    const platforms = createPlatformResolver([createFakePlatform('snowluma', 'SnowLuma')]);
+
+    await expect(isPlatformInstallDir(platforms, 'snowluma', directory)).resolves.toBe(true);
+  });
+
+  it('rejects a directory without a start entry', async () => {
+    const root = await createTemporaryDirectory();
+    const directory = join(root, 'napcat');
+    await mkdir(directory);
+    const platforms = createPlatformResolver([createFakePlatform('napcat', 'NapCat')]);
+
+    await expect(isPlatformInstallDir(platforms, 'napcat', directory)).resolves.toBe(false);
+  });
+});
+
+describe('requirePlatformInstallDir', () => {
+  it('returns the directory when the start entry resolves', async () => {
+    const root = await createTemporaryDirectory();
+    const directory = join(root, 'snowluma');
+    await mkdir(directory);
+    await writeFile(join(directory, 'index.mjs'), 'export {}');
+    const platforms = createPlatformResolver([createFakePlatform('snowluma', 'SnowLuma')]);
+
+    await expect(requirePlatformInstallDir(platforms, 'snowluma', directory)).resolves.toBe(
+      directory,
+    );
+  });
+
+  it('rejects with a platform-specific message when the entry is missing', async () => {
+    const root = await createTemporaryDirectory();
+    const directory = join(root, 'napcat');
+    await mkdir(directory);
+    const platforms = createPlatformResolver([createFakePlatform('napcat', 'NapCat')]);
+
+    await expect(requirePlatformInstallDir(platforms, 'napcat', directory)).rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
+      message: '所选目录不是有效的 NapCat 安装目录',
+    });
+  });
+});
+
+describe('openLocalPath', () => {
+  it('forwards the target to the shell adapter', async () => {
+    const opened: string[] = [];
+    const openPath = async (path: string) => {
+      opened.push(path);
+      return '';
+    };
+
+    await expect(openLocalPath(openPath, '/tmp/a-folder')).resolves.toBeUndefined();
+    expect(opened).toEqual(['/tmp/a-folder']);
+  });
+
+  it('converts shell failures into an IO_ERROR domain error', async () => {
+    await expect(
+      openLocalPath(async () => 'Failed to open path', '/tmp/a-folder'),
+    ).rejects.toMatchObject({ code: 'IO_ERROR', message: 'Failed to open path' });
   });
 });

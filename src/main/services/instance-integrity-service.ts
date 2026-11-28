@@ -1,11 +1,10 @@
-import { access, stat } from 'node:fs/promises';
-import { join } from 'node:path';
 import type { Instance } from '../../shared/domain/instance';
 import type {
   InstanceIntegrityIssue,
   InstanceIntegrityProblem,
 } from '../../shared/domain/instance';
 import type { BotPlatform } from '../../shared/domain/bot-platform';
+import { isPlatformInstallDir, isValidMofoxInstallDir } from './common-service';
 
 /**
  * 实例完整性检查服务：在启动器启动时逐一核验实例的磁盘文件是否齐全。
@@ -47,52 +46,15 @@ export class InstanceIntegrityService {
   private async inspect(instance: Instance): Promise<InstanceIntegrityProblem[]> {
     const problems: InstanceIntegrityProblem[] = [];
     const mofoxDir = instance.mofoxInstallDir?.trim();
-    if (mofoxDir && !(await isValidMofoxDirectory(mofoxDir))) {
+    if (mofoxDir && !(await isValidMofoxInstallDir(mofoxDir))) {
       problems.push('mofox');
     }
     const platform = instance.platform;
     if (platform?.id && platform?.installDir) {
-      if (!(await hasResolvablePlatformEntry(this.platforms, platform.id, platform.installDir))) {
+      if (!(await isPlatformInstallDir(this.platforms, platform.id, platform.installDir))) {
         problems.push('platform');
       }
     }
     return problems;
-  }
-}
-
-/**
- * 判断目录是否为有效的 MoFox 安装目录（存在且含 `main.py`）。
- *
- * @param directory - 待核验的目录绝对路径。
- * @returns 目录存在且 `main.py` 可访问时返回 `true`。
- */
-async function isValidMofoxDirectory(directory: string): Promise<boolean> {
-  try {
-    if (!(await stat(directory)).isDirectory()) return false;
-    await access(join(directory, 'main.py'));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * 判断平台安装目录能否被对应平台的启动入口探测解析。
- *
- * @param platforms - 按 ID 解析平台实例的注册表。
- * @param platformId - 平台适配器 ID。
- * @param installDir - 平台适配器安装目录绝对路径。
- * @returns 启动入口可解析时返回 `true`。
- */
-async function hasResolvablePlatformEntry(
-  platforms: { get(platformId: string): BotPlatform },
-  platformId: string,
-  installDir: string,
-): Promise<boolean> {
-  try {
-    await platforms.get(platformId).getStartCommand(installDir);
-    return true;
-  } catch {
-    return false;
   }
 }

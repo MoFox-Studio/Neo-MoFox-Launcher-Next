@@ -2,14 +2,28 @@ import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BrowserWindow } from 'electron';
+import { dialog } from 'electron';
+import type { Mock } from 'vitest';
 import { MofoxError } from '../../../src/shared/domain/error';
 import { isIntranetHostname } from '../../../src/shared/domain/home';
 import {
   MAX_HOME_DOC_BYTES,
   fetchHomeRemoteDoc,
   hasDocExtension,
+  pickHomeDocs,
   readHomeDoc,
 } from '../../../src/main/services/home-service';
+
+// pickHomeDocs 委托 common-service 的 pickFile；此处 mock electron 以验证对话框参数与结果转换。
+vi.mock('electron', () => ({
+  BrowserWindow: class {},
+  dialog: { showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })) },
+}));
+
+function fakeWindow(): BrowserWindow {
+  return { isDestroyed: () => false } as unknown as BrowserWindow;
+}
 
 /** 文档读取与远程拉取的安全边界：扩展名白名单、大小上限与远程地址策略。 */
 describe('home-service', () => {
@@ -250,5 +264,57 @@ describe('home doc limits', () => {
     const info = await stat(path);
     expect(info.isFile()).toBe(true);
     await rm(directory, { recursive: true, force: true });
+  });
+});
+
+describe('pickHomeDocs', () => {
+  it('picks via the shared file picker with openFile + multiSelections properties', async () => {
+    const picked = await mkdtemp(join(tmpdir(), 'mofox-docs-pick-'));
+    const markdown = join(picked, 'guide.md');
+    const text = join(picked, 'notes.txt');
+    await writeFile(markdown, '# guide', 'utf8');
+    await writeFile(text, 'notes', 'utf8');
+    (dialog.showOpenDialog as Mock).mockResolvedValueOnce({
+      canceled: false,
+      filePaths: [markdown, text],
+    });
+
+    const entries = await pickHomeDocs(() => fakeWindow());
+
+    expect(entries.map((entry) => entry.name)).toEqual(['guide.md', 'notes.txt']);
+    const options = (dialog.showOpenDialog as Mock).mock.calls[0]?.[1];
+    expect(options.properties).toEqual(['openFile', 'multiSelections']);
+    expect(options.filters).toEqual([
+      { name: 'Markdown 文档', extensions: ['md', 'markdown', 'txt'] },
+    ]);
+    await rm(picked, { recursive: true, force: true });
+  });
+
+  it('silently skips unsupported extensions and missing files', async () => {
+    const picked = await mkdtemp(join(tmpdir(), 'mofox-docs-pick-'));
+    const markdown = join(picked, 'guide.md');
+    const html = join(picked, 'page.html');
+    await writeFile(markdown, '# guide', 'utf8');
+    await writeFile(html, '<p/>', 'utf8');
+    (dialog.showOpenDialog as Mock).mockResolvedValueOnce({
+      canceled: false,
+      filePaths: [markdown, html, join(picked, 'missing.md')],
+    });
+
+    const entries = await pickHomeDocs(() => fakeWindow());
+
+    expect(entries.map((entry) => entry.name)).toEqual(['guide.md']);
+    await rm(picked, { recursive: true, force: true });
+  });
+
+  it('returns an empty list when the dialog is canceled', async () => {
+    (dialog.showOpenDialog as Mock).mockResolvedValueOnce({ canceled: true, filePaths: [] });
+
+    await expect(pickHomeDocs(() => fakeWindow())).resolves.toEqual([]);
+  });
+
+  it('returns an empty list without opening a dialog when the window is gone', async () => {
+    await expect(pickHomeDocs(() => null)).resolves.toEqual([]);
+    expect(dialog.showOpenDialog).not.toHaveBeenCalled();
   });
 });

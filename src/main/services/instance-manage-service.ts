@@ -13,7 +13,8 @@ import type { BotPlatform } from '../../shared/domain/bot-platform';
 import { MofoxError } from '../../shared/domain/error';
 import type { InstanceRuntimeService } from './instance-runtime-service';
 import { inferVenvDir } from '../utils/instance-migrations';
-import { requireDirectory, requireFile, requireVenvDir } from '../utils/path-inspection';
+import { requireDirectory, requireVenvDir } from '../utils/path-inspection';
+import { requireMofoxInstallDir, requirePlatformInstallDir } from './common-service';
 
 /** 安装目录下快捷子目录的可读名称，用于目录缺失时的错误提示。 */
 const SUB_FOLDER_LABELS: Record<Exclude<InstanceFolderKind, 'install' | 'platform'>, string> = {
@@ -151,11 +152,7 @@ export class InstanceManageService {
   ): Promise<Instance> {
     let validated = patch;
     if (patch.mofoxInstallDir !== undefined && patch.mofoxInstallDir.trim()) {
-      const mofoxInstallDir = await requireDirectory(patch.mofoxInstallDir, '主程序路径');
-      await requireFile(
-        join(mofoxInstallDir, 'main.py'),
-        '所选目录不是有效的 Neo-MoFox 安装目录（缺少 main.py）',
-      );
+      const mofoxInstallDir = await requireMofoxInstallDir(patch.mofoxInstallDir, '主程序路径');
       validated = { ...validated, mofoxInstallDir };
     }
     if (patch.venvDir !== undefined && patch.venvDir.trim()) {
@@ -171,12 +168,7 @@ export class InstanceManageService {
     }
     if (patch.platform && patch.platform.id && patch.platform.installDir) {
       const platformDir = await requireDirectory(patch.platform.installDir, '平台安装目录');
-      const platform = this.platforms.get(patch.platform.id);
-      try {
-        await platform.getStartCommand(platformDir);
-      } catch {
-        throw new MofoxError('INVALID_ARGUMENT', `所选目录不是有效的 ${platform.name} 安装目录`);
-      }
+      await requirePlatformInstallDir(this.platforms, patch.platform.id, platformDir);
       validated = { ...validated, platform: { ...patch.platform, installDir: platformDir } };
     }
     const updated = await this.repository.update(instanceId, validated);

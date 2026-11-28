@@ -1,10 +1,11 @@
-import { BrowserWindow, dialog } from 'electron';
+import type { BrowserWindow } from 'electron';
 import { readFile, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import type { HomeDocContent, HomeDocEntry } from '../../shared/domain/home';
 import { isIntranetHostname } from '../../shared/domain/home';
 import { MofoxError } from '../../shared/domain/error';
+import { pickFile } from './common-service';
 
 /**
  * 主页小组件的主进程服务入口：文档选择、读取与远程拉取，以及在线名言。
@@ -32,16 +33,14 @@ const REMOTE_DOC_TIMEOUT_MS = 15_000;
  * @returns 选中的文档条目列表。
  */
 export async function pickHomeDocs(getWindow: () => BrowserWindow | null): Promise<HomeDocEntry[]> {
-  const window = getWindow();
-  if (!window || window.isDestroyed()) return [];
-  const result = await dialog.showOpenDialog(window, {
+  const selected = await pickFile(getWindow, {
     title: '选择文档',
     filters: [{ name: 'Markdown 文档', extensions: [...HOME_DOC_EXTENSIONS] }],
-    properties: ['openFile', 'multiSelections'],
+    multiSelections: true,
   });
-  if (result.canceled || result.filePaths.length === 0) return [];
+  if (!selected) return [];
   const entries: HomeDocEntry[] = [];
-  for (const path of result.filePaths) {
+  for (const path of selected) {
     if (!hasDocExtension(path)) continue;
     const info = await stat(path).catch(() => null);
     if (!info?.isFile()) continue;

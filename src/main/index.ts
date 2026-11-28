@@ -49,6 +49,7 @@ import {
   inspectPlatformPath,
   openExternalUrl,
   openFile,
+  openLocalPath,
   pickDirectory,
   pickFile,
 } from './services/common-service';
@@ -71,7 +72,6 @@ import { createLogger } from './utils/logger';
 import { removePathSafe } from './utils/native-file-remover';
 import { TrayController, type TrayPlatform } from './utils/tray';
 import { BackgroundNotifier, type NotifyPlatform } from './utils/background-notifier';
-import { MofoxError } from '../shared/domain/error';
 
 /** 主进程组合根：管理单实例锁、窗口生命周期、服务依赖与主进程到渲染进程的事件同步。 */
 let mainWindow: BrowserWindow | null = null;
@@ -491,10 +491,7 @@ if (!hasSingleInstanceLock) {
       instances,
       platforms,
       removePathSafe,
-      async (path) => {
-        const error = await shell.openPath(path);
-        if (error) throw new MofoxError('IO_ERROR', error);
-      },
+      (path) => openLocalPath(shell.openPath, path),
     );
     registerInstanceIpc(ipcMain, {
       start: (instanceId) => runtime.start(instanceId),

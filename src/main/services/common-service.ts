@@ -1,6 +1,6 @@
 import { BrowserWindow, dialog } from 'electron';
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import type {
   DirectoryPickerOptions,
   DirectoryPickerResult,
@@ -10,11 +10,12 @@ import type {
 import type { PathInspection, PlatformPathInspection } from '../../shared/domain/manual-import';
 import type { BotPlatform } from '../../shared/domain/bot-platform';
 import { MofoxError } from '../../shared/domain/error';
-import { inspectPath } from '../utils/path-inspection';
+import { inspectPath, requireDirectory, requireFile } from '../utils/path-inspection';
 
 /**
  * 通用服务能力契约：文件/文件夹选择与目录校验。
- * 目录校验与手动导入共用同一套检查，供渲染端在提交前即时反馈。
+ * 目录校验与手动导入共用同一套检查，供渲染端在提交前即时反馈；
+ * 安装目录（main.py 与平台启动入口）的核验也在此收敛，供导入、实例管理与完整性检查复用。
  */
 export interface CommonService {
   pickFile(
@@ -48,7 +49,7 @@ export async function pickFile(
     title: options?.title,
     defaultPath: options?.defaultPath,
     filters: options?.filters,
-    properties: [options?.multiSelections ? 'multiSelections' : 'openFile'],
+    properties: ['openFile', ...(options?.multiSelections ? (['multiSelections'] as const) : [])],
   });
   if (result.canceled || result.filePaths.length === 0) return null;
   console.info(`[common] 已选择文件：${result.filePaths.length} 个`);
@@ -97,9 +98,26 @@ export async function openFile(
 ): Promise<void> {
   const target =
     fallbackDirectory !== undefined && !existsSync(filePath) ? fallbackDirectory : filePath;
+  await openLocalPath(openPath, target);
+}
+
+/**
+ * 用系统外壳打开本地路径，并把失败归一化为领域错误。
+ *
+ * `openFile` 的底层实现；实例管理「打开实例文件夹」等无回退逻辑的场景直接复用，
+ * 避免在装配层各自内联 `shell.openPath` 的错误包装。
+ *
+ * @param openPath - 调用系统外壳打开路径的适配器；返回空字符串表示成功，否则为错误描述。
+ * @param target - 待打开的本地路径。
+ * @throws {MofoxError} 系统外壳返回错误描述时抛出 `IO_ERROR`。
+ */
+export async function openLocalPath(
+  openPath: (path: string) => Promise<string>,
+  target: string,
+): Promise<void> {
   const error = await openPath(target);
   if (error) throw new MofoxError('IO_ERROR', error);
-  console.info(`[common] 已打开文件：${target}`);
+  console.info(`[common] 已打开路径：${target}`);
 }
 
 /**
@@ -154,13 +172,90 @@ export async function inspectPlatformPath(
   if (!inspection.absolute || !inspection.exists || !inspection.isDirectory) {
     return { ...inspection, valid: false };
   }
-  const platform = platforms.get(platformId);
-  let valid: boolean;
-  try {
-    await platform.getStartCommand(resolve(value));
-    valid = true;
-  } catch {
-    valid = false;
-  }
+  const valid = await isPlatformInstallDir(platforms, platformId, resolve(value));
   return { ...inspection, valid };
+}
+
+/**
+ * 校验并规范化 Neo-MoFox 安装目录，要求目录存在且含 `main.py`。
+ *
+ * 手动导入与实例管理写入前共用此检查，与实例完整性检查保持同一判定语义，
+ * 避免各服务重复拼装 `requireDirectory` + `requireFile`。
+ *
+ * @param value - 用户填写的安装目录路径。
+ * @param label - 用于错误信息的字段名称。
+ * @returns 规范化后的绝对目录路径。
+ * @throws {MofoxError} 路径为空、非绝对路径、目录不存在或缺少 `main.py` 时抛出。
+ */
+export async function requireMofoxInstallDir(value: string, label: string): Promise<string> {
+  const installDir = await requireDirectory(value, label);
+  await requireFile(
+    join(installDir, 'main.py'),
+    '所选目录不是有效的 Neo-MoFox 安装目录（缺少 main.py）',
+  );
+  return installDir;
+}
+
+/**
+ * 判断目录是否为有效的 Neo-MoFox 安装目录（存在且含 `main.py`）。
+ *
+ * 供实例完整性检查逐项收集缺失问题时使用；与 `requireMofoxInstallDir` 共用同一判定，
+ * 但失败时返回 `false` 而非中断流程。
+ *
+ * @param directory - 待核验的目录绝对路径。
+ * @returns 目录存在且 `main.py` 可访问时返回 `true`。
+ */
+export async function isValidMofoxInstallDir(directory: string): Promise<boolean> {
+  try {
+    await requireMofoxInstallDir(directory, '主程序目录');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 判断平台安装目录能否被对应平台的启动入口探测解析。
+ *
+ * 供提交前即时反馈与实例完整性检查复用；只探测启动入口，不修改平台目录。
+ *
+ * @param platforms - 按 ID 解析平台实例的注册表。
+ * @param platformId - 平台适配器 ID。
+ * @param platformDir - 平台适配器安装目录绝对路径。
+ * @returns 启动入口可解析时返回 `true`。
+ */
+export async function isPlatformInstallDir(
+  platforms: { get(platformId: string): BotPlatform },
+  platformId: string,
+  platformDir: string,
+): Promise<boolean> {
+  try {
+    await platforms.get(platformId).getStartCommand(platformDir);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 校验平台安装目录能被对应平台解析出启动入口，失败时抛出可读的领域错误。
+ *
+ * 手动导入与实例管理写入前共用此检查，确保登记的平台目录都能被运行时启动。
+ *
+ * @param platforms - 按 ID 解析平台实例的注册表。
+ * @param platformId - 所选平台的 ID。
+ * @param platformDir - 已通过存在性校验的平台安装目录。
+ * @returns 原样返回平台目录路径，便于在调用链中内联使用。
+ * @throws {MofoxError} 目录不能解析出启动入口时抛出 `INVALID_ARGUMENT`。
+ */
+export async function requirePlatformInstallDir(
+  platforms: { get(platformId: string): BotPlatform },
+  platformId: string,
+  platformDir: string,
+): Promise<string> {
+  const platform = platforms.get(platformId);
+  if (!(await isPlatformInstallDir(platforms, platformId, platformDir))) {
+    throw new MofoxError('INVALID_ARGUMENT', `所选目录不是有效的 ${platform.name} 安装目录`);
+  }
+  return platformDir;
 }

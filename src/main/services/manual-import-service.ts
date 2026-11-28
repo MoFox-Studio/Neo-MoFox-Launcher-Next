@@ -1,11 +1,11 @@
-import { join } from 'node:path';
 import type { Instance } from '../../shared/domain/instance';
 import type { ManualImportRequest, ManualImportResult } from '../../shared/domain/manual-import';
 import type { BotPlatform } from '../../shared/domain/bot-platform';
 import { MofoxError } from '../../shared/domain/error';
 import type { CreateInstanceInput } from '../../shared/domain/instance';
 import { inferVenvDir } from '../utils/instance-migrations';
-import { requireDirectory, requireFile, requireVenvDir, samePath } from '../utils/path-inspection';
+import { requireDirectory, requireVenvDir, samePath } from '../utils/path-inspection';
+import { requireMofoxInstallDir, requirePlatformInstallDir } from './common-service';
 
 /** 已有实例导入时依赖的最小仓库能力。 */
 interface InstanceRepository {
@@ -40,10 +40,9 @@ export class ManualImportService {
     if (instanceName.length > 32) {
       throw new MofoxError('INVALID_ARGUMENT', '实例名称不能超过 32 个字符');
     }
-    const mofoxInstallDir = await requireDirectory(request.mofoxInstallDir, 'Neo-MoFox 安装目录');
-    await requireFile(
-      join(mofoxInstallDir, 'main.py'),
-      '所选目录不是有效的 Neo-MoFox 安装目录（缺少 main.py）',
+    const mofoxInstallDir = await requireMofoxInstallDir(
+      request.mofoxInstallDir,
+      'Neo-MoFox 安装目录',
     );
 
     // venv 目录允许尚不存在（首次同步依赖时由 uv 创建）；显式输入时校验绝对路径。
@@ -65,12 +64,7 @@ export class ManualImportService {
 
     // 导入时再次核验平台目录：目录必须能按该平台解析出启动入口。
     if (platformId && resolvedPlatformDir) {
-      const platform = this.platforms.get(platformId);
-      try {
-        await platform.getStartCommand(resolvedPlatformDir);
-      } catch {
-        throw new MofoxError('INVALID_ARGUMENT', `所选目录不是有效的 ${platform.name} 安装目录`);
-      }
+      await requirePlatformInstallDir(this.platforms, platformId, resolvedPlatformDir);
     }
 
     const existing = await this.repository.list();
