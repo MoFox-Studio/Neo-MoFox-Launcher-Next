@@ -11,6 +11,11 @@ const FALLBACK_PLATFORMS: readonly BotPlatformMetadata[] = [
     supportedArch: ['x64'],
     latestVersion: '4.2.19',
     installParams: [],
+    defaultMetadata: {
+      github: 'https://github.com/NapNeko/NapCatQQ',
+      assetPattern: '^NapCat\\.Shell\\.Windows\\.Node\\.zip$',
+      platformName: 'NapCat',
+    },
   },
   {
     id: 'snowluma',
@@ -20,6 +25,11 @@ const FALLBACK_PLATFORMS: readonly BotPlatformMetadata[] = [
     supportedArch: ['x64', 'arm64'],
     latestVersion: '1.9.2',
     installParams: [],
+    defaultMetadata: {
+      github: 'https://github.com/SnowLuma/SnowLuma',
+      assetPattern: '^SnowLuma-(?!.*-lite).+-(win-x64|linux-x64|linux-arm64)\\.(zip|tar\\.gz)$',
+      platformName: 'SnowLuma',
+    },
   },
 ];
 
@@ -60,6 +70,7 @@ export class PlatformMetadataService {
       supportedArch: [...platform.supportedArch],
       // 参数定义对象本身也要拷贝，避免渲染端修改返回值后污染平台声明的原始定义。
       installParams: platform.installParams.map((param) => ({ ...param })),
+      defaultMetadata: { ...platform.defaultMetadata },
     }));
   }
 }

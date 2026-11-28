@@ -700,6 +700,11 @@ export const mockApi: MofoxApi = {
         supportedArch: ['x64'],
         latestVersion: '4.2.19',
         installParams: [],
+        defaultMetadata: {
+          github: 'https://github.com/NapNeko/NapCatQQ',
+          assetPattern: '^NapCat\\.Shell\\.Windows\\.Node\\.zip$',
+          platformName: 'NapCat',
+        },
       },
       {
         id: 'snowluma',
@@ -709,6 +714,11 @@ export const mockApi: MofoxApi = {
         supportedArch: ['x64', 'arm64'],
         latestVersion: '1.9.2',
         installParams: [],
+        defaultMetadata: {
+          github: 'https://github.com/SnowLuma/SnowLuma',
+          assetPattern: '^SnowLuma-(?!.*-lite).+-(win-x64|linux-x64|linux-arm64)\\.(zip|tar\\.gz)$',
+          platformName: 'SnowLuma',
+        },
       },
     ];
   },

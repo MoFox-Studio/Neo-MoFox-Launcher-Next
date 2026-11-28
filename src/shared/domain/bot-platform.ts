@@ -79,6 +79,12 @@ export interface BotPlatformMetadata {
   latestVersion?: string;
   /** 平台声明的自定义安装参数与提示；安装向导在选择该平台后按定义渲染。 */
   installParams: readonly PlatformInstallParam[];
+  /**
+   * 平台默认实例元数据（`github`、`assetPattern`、`platformName` 等键）。渲染端在
+   * 「修改实例信息」等场景用其预填编辑字段并提供回退值；主进程侧由
+   * `BotPlatform.defaultMetadata` 提供强约束。
+   */
+  defaultMetadata?: Record<string, string>;
 }
 
 /** 平台可用性及所有前置条件的完整检查结果。 */

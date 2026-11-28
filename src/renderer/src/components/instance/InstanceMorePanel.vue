@@ -27,11 +27,16 @@ const emit = defineEmits<{
 const instancesStore = useInstancesStore();
 const { show: showToast } = useToast();
 
+// 弹窗打开时的原平台快照：切走再切回原平台时恢复实例原有元数据，而不是默认值。
+const originalPlatform = ref<{ id: string; metadata: Record<string, string> } | null>(null);
+
 const editOpen = ref(false);
 const mofoxDir = ref('');
 const venvDir = ref('');
 const platformId = ref('');
 const platformDir = ref('');
+const metadataGithub = ref('');
+const metadataPattern = ref('');
 const autoStart = ref(false);
 const saving = ref(false);
 const validating = ref(false);
@@ -58,6 +63,8 @@ const externalVenvDir = computed(() => {
 const mofoxDirError = ref('');
 const venvDirError = ref('');
 const platformDirError = ref('');
+const metadataGithubError = ref('');
+const metadataPatternError = ref('');
 const checkingMofoxDir = ref(false);
 const checkingVenvDir = ref(false);
 const checkingPlatformDir = ref(false);
@@ -65,6 +72,14 @@ const checkingPlatformDir = ref(false);
 const showMofoxDirError = computed(() => mofoxDirError.value !== '');
 const showVenvDirError = computed(() => venvDirError.value !== '');
 const showPlatformDirError = computed(() => platformDirError.value !== '');
+const showMetadataGithubError = computed(() => metadataGithubError.value !== '');
+const showMetadataPatternError = computed(() => metadataPatternError.value !== '');
+
+/** 当前选中的平台元数据声明；用于在提示文字中展示默认元数据值。 */
+const selectedPlatformDefaults = computed(() => {
+  if (!platformId.value) return null;
+  return props.platforms.find((p) => p.id === platformId.value)?.defaultMetadata ?? null;
+});
 
 /** 按主程序目录推断默认的虚拟环境路径（uv 虚拟环境固定为 `.venv`）。 */
 function defaultVenvDirFor(mofoxDirValue: string): string {
@@ -106,6 +121,9 @@ function syncForm(): void {
   venvDir.value = props.instance.venvDir || defaultVenvDirFor(props.instance.mofoxInstallDir);
   platformId.value = props.instance.platform?.id ?? '';
   platformDir.value = props.instance.platform?.installDir ?? '';
+  // 元数据字段只展示编辑器关心的两个键；其余键在保存时原样保留。
+  metadataGithub.value = props.instance.platform?.metadata?.['github'] ?? '';
+  metadataPattern.value = props.instance.platform?.metadata?.['assetPattern'] ?? '';
   autoStart.value = props.instance.autoStart;
 }
 
@@ -114,6 +132,12 @@ function openEditDialog(): void {
   mofoxDirError.value = '';
   venvDirError.value = '';
   platformDirError.value = '';
+  metadataGithubError.value = '';
+  metadataPatternError.value = '';
+  // 记录打开弹窗时的平台与元数据副本，供「切回原平台」时恢复原值。
+  originalPlatform.value = props.instance.platform?.id
+    ? { id: props.instance.platform.id, metadata: { ...(props.instance.platform.metadata ?? {}) } }
+    : null;
   editOpen.value = true;
 }
 
@@ -126,6 +150,16 @@ function onPlatformChange(event: Event): void {
   // 平台种类切换后旧平台路径不再有效，必须清空等待用户重新指定。
   platformDir.value = '';
   platformDirError.value = '';
+  // 切回弹窗打开时的原平台：恢复实例原有元数据（保护自定义 fork 地址不被默认值
+  // 覆盖）；切到其他平台：预填该平台的默认元数据，与全新安装写入的内容一致。
+  const source =
+    originalPlatform.value?.id === platformId.value
+      ? originalPlatform.value.metadata
+      : props.platforms.find((p) => p.id === platformId.value)?.defaultMetadata;
+  metadataGithub.value = source?.['github'] ?? '';
+  metadataPattern.value = source?.['assetPattern'] ?? '';
+  metadataGithubError.value = '';
+  metadataPatternError.value = '';
 }
 
 function onMofoxDirFocus(): void {
@@ -204,6 +238,25 @@ async function validatePlatformDir(): Promise<boolean> {
     checkingPlatformDir.value = false;
   }
   return platformDirError.value === '';
+}
+
+/** 校验元数据字段：GitHub 地址需可被主进程解析，资产名正则需能编译。留空表示回退默认值。 */
+function validateMetadata(): boolean {
+  metadataGithubError.value = '';
+  metadataPatternError.value = '';
+  const github = metadataGithub.value.trim();
+  if (github && !github.startsWith('https://github.com/')) {
+    metadataGithubError.value = 'GitHub 仓库地址必须以 https://github.com/ 开头';
+  }
+  const pattern = metadataPattern.value.trim();
+  if (pattern) {
+    try {
+      new RegExp(pattern);
+    } catch {
+      metadataPatternError.value = '不是有效的正则表达式';
+    }
+  }
+  return metadataGithubError.value === '' && metadataPatternError.value === '';
 }
 
 async function browseDirectory(target: 'mofox' | 'venv' | 'platform'): Promise<void> {
@@ -401,7 +454,8 @@ async function save(): Promise<void> {
     const mofoxValid = await validateMofoxDir();
     const venvValid = await validateVenvDir();
     const platformValid = await validatePlatformDir();
-    if (!mofoxValid || !venvValid || !platformValid) return;
+    const metadataValid = validateMetadata();
+    if (!mofoxValid || !venvValid || !platformValid || !metadataValid) return;
   } finally {
     validating.value = false;
   }
@@ -415,8 +469,9 @@ async function save(): Promise<void> {
           id: platformId.value,
           installDir: platformDir.value,
           version: platformChanged ? null : (currentPlatform?.version ?? null),
-          // 「修改实例信息」不解析平台元数据：改种类时置空，仅改路径时保留原元数据。
-          metadata: platformChanged ? null : (currentPlatform?.metadata ?? null),
+          // 平台种类变化时按编辑框当前值写入全新元数据；仅改路径时在原元数据上
+          // 覆盖编辑过的键、保留其余键，清空的键直接删除（运行时回退平台默认值）。
+          metadata: buildPlatformMetadata(platformChanged ? null : (currentPlatform?.metadata ?? null)),
         }
       : null;
     await instancesStore.update(props.instance.id, {
@@ -432,6 +487,21 @@ async function save(): Promise<void> {
   } finally {
     saving.value = false;
   }
+}
+
+/**
+ * 以原元数据（或全新空表）为基础套用编辑框的值：GitHub 地址与资产名正则填入对应键，
+ * 清空则移除键，让运行时回退到平台默认元数据；其余键原样保留。
+ */
+function buildPlatformMetadata(base: Record<string, string> | null): Record<string, string> {
+  const metadata: Record<string, string> = { ...(base ?? {}) };
+  const github = metadataGithub.value.trim();
+  const pattern = metadataPattern.value.trim();
+  if (github) metadata['github'] = github;
+  else delete metadata['github'];
+  if (pattern) metadata['assetPattern'] = pattern;
+  else delete metadata['assetPattern'];
+  return metadata;
 }
 
 // 弹窗打开时保留用户的编辑内容，实例变化只在弹窗关闭时回填。
@@ -459,7 +529,7 @@ watch(
           <span class="msr settings-item__icon" aria-hidden="true">tune</span>
           <div class="settings-item__body">
             <span class="settings-item__label">修改实例信息</span>
-            <span class="settings-item__desc">修改平台种类与安装路径</span>
+            <span class="settings-item__desc">修改平台种类、安装路径与平台元数据</span>
           </div>
           <button class="btn btn--tonal state-layer" type="button" @click="openEditDialog">
             修改
@@ -663,6 +733,65 @@ watch(
           <p v-else key="hint" class="field__support">
             <template v-if="checkingPlatformDir">正在校验目录…</template>
             <template v-else>平台适配器的安装目录；未选择平台时无需填写。</template>
+          </p>
+        </Transition>
+      </div>
+
+      <!-- 平台元数据（高级选项）：仅已选择平台时展示；留空的键回退到平台默认元数据 -->
+      <div v-if="platformId" class="form-group">
+        <p class="form-section-label">平台元数据（高级）</p>
+        <label class="field" :class="{ 'field--error': showMetadataGithubError }">
+          <input
+            v-model="metadataGithub"
+            class="field__input"
+            type="text"
+            placeholder=" "
+            @focus="metadataGithubError = ''"
+          />
+          <span class="field__label">GitHub 仓库地址</span>
+        </label>
+        <Transition name="field-error" mode="out-in">
+          <p
+            v-if="showMetadataGithubError"
+            key="error"
+            class="field__support field__support--error"
+          >
+            {{ metadataGithubError }}
+          </p>
+          <p v-else key="hint" class="field__support">
+            <template v-if="selectedPlatformDefaults?.github">
+              留空使用默认仓库
+              <code>{{ selectedPlatformDefaults.github }}</code
+              >；版本与更新信息按此地址获取。
+            </template>
+            <template v-else>用于获取平台版本与更新信息的仓库地址；留空由平台自行决定。</template>
+          </p>
+        </Transition>
+        <label class="field" :class="{ 'field--error': showMetadataPatternError }">
+          <input
+            v-model="metadataPattern"
+            class="field__input"
+            type="text"
+            placeholder=" "
+            @focus="metadataPatternError = ''"
+          />
+          <span class="field__label">发行资产名正则</span>
+        </label>
+        <Transition name="field-error" mode="out-in">
+          <p
+            v-if="showMetadataPatternError"
+            key="error"
+            class="field__support field__support--error"
+          >
+            {{ metadataPatternError }}
+          </p>
+          <p v-else key="hint" class="field__support">
+            <template v-if="selectedPlatformDefaults?.assetPattern">
+              留空使用默认正则
+              <code>{{ selectedPlatformDefaults.assetPattern }}</code
+              >；按正则从 Release 资产中挑选安装包。
+            </template>
+            <template v-else>从 Release 资产中挑选安装包的正则表达式；留空由平台自行决定。</template>
           </p>
         </Transition>
       </div>
@@ -920,6 +1049,18 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* 元数据区块的小节标题：与字段提示文字同级，弱化视觉重量。 */
+.form-section-label {
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+  font: var(--md-sys-typescale-label-large);
+  letter-spacing: 0.02em;
+}
+
+.form-section-label + .field {
+  margin-top: 2px;
 }
 
 .form-row {
