@@ -17,17 +17,7 @@ const gitHelpers = vi.hoisted(() => ({
   fetchRemoteBranches: vi.fn(),
 }));
 
-const githubHelpers = vi.hoisted(() => ({
-  fetchReleases: vi.fn(),
-  // 更新服务会用真实实现从元数据中的 GitHub 地址解析 owner/repo。
-  githubRepoFromUrl: (url: string) => {
-    const segments = url.replace(/^https:\/\/github\.com\//, '').split('/');
-    return `${segments[0]}/${segments[1]}`;
-  },
-}));
-
 vi.mock('../../../src/main/utils/git/git', () => gitHelpers);
-vi.mock('../../../src/main/utils/git/github', () => githubHelpers);
 
 import { InstanceUpdateService } from '../../../src/main/services/instance-update-service';
 import type { UpdateProgressEvent } from '../../../src/shared/domain/update';
@@ -38,7 +28,12 @@ function makeInstance(root: string): Instance {
     name: 'Test',
     mofoxInstallDir: join(root, 'mofox'),
     venvDir: join(root, 'mofox', '.venv'),
-    platform: { id: 'snowluma', installDir: join(root, 'platform'), version: 'v1.0.0' },
+    platform: {
+      id: 'snowluma',
+      installDir: join(root, 'platform'),
+      version: 'v1.0.0',
+      metadata: { github: 'https://github.com/fork/snowluma' },
+    },
     status: 'stopped',
     createdAt: 1,
     lastStartedAt: null,
@@ -56,19 +51,29 @@ function createService(
     list: vi.fn(async () => [instance]),
     update: vi.fn(async () => instance),
   };
-  const registry = {
-    get: vi.fn(() => ({
-      defaultMetadata: { github: 'https://github.com/SnowLuma/SnowLuma' },
-      update:
-        platformImpl?.update ??
-        (async (ctx: InstallContext): Promise<InstallResult> => {
-          const payload = join(ctx.workDir, 'payload');
-          await mkdir(payload, { recursive: true });
-          await writeFile(join(payload, 'index.mjs'), 'new-version');
-          return { version: 'v2.0.0', installPath: payload };
-        }),
-    })),
+  // 平台桩：版本与更新信息由平台自身提供，getUpdateInfo 返回固定的 Release 样本。
+  const platform = {
+    defaultMetadata: { github: 'https://github.com/SnowLuma/SnowLuma' },
+    update:
+      platformImpl?.update ??
+      (async (ctx: InstallContext): Promise<InstallResult> => {
+        const payload = join(ctx.workDir, 'payload');
+        await mkdir(payload, { recursive: true });
+        await writeFile(join(payload, 'index.mjs'), 'new-version');
+        return { version: 'v2.0.0', installPath: payload };
+      }),
+    getUpdateInfo: vi.fn(async () => [
+      {
+        tag_name: 'v2.0.0',
+        name: 'v2',
+        body: null,
+        published_at: null,
+        prerelease: false,
+        assets: [],
+      },
+    ]),
   };
+  const registry = { get: vi.fn(() => platform) };
   const mirrors = { list: vi.fn(() => []) };
   const runtime = {
     withStoppedSources: vi.fn(
@@ -84,7 +89,7 @@ function createService(
     runtime,
     events,
   );
-  return { service, repository, registry, mirrors, runtime, events, instance };
+  return { service, repository, registry, mirrors, runtime, events, instance, platform };
 }
 
 describe('InstanceUpdateService', () => {
@@ -95,7 +100,6 @@ describe('InstanceUpdateService', () => {
     await mkdir(join(root, 'mofox'), { recursive: true });
     await mkdir(join(root, 'platform', 'config'), { recursive: true });
     await writeFile(join(root, 'platform', 'config', 'onebot.json'), '{"enable":true}');
-    githubHelpers.fetchReleases.mockResolvedValue([]);
   });
 
   afterEach(async () => {
@@ -277,22 +281,16 @@ describe('InstanceUpdateService', () => {
     await expect(readFile(staleConfig, 'utf8')).resolves.toBe('{"foreign":true}');
   });
 
-  it('getPlatformInfo returns releases from the platform repository', async () => {
-    githubHelpers.fetchReleases.mockResolvedValue([
-      {
-        tag_name: 'v2.0.0',
-        name: 'v2',
-        body: null,
-        published_at: null,
-        prerelease: false,
-        assets: [],
-      },
-    ]);
-    const { service } = createService(root);
+  it('getPlatformInfo delegates release fetching to the platform with instance metadata', async () => {
+    const { service, platform, instance } = createService(root);
     const info = await service.getPlatformInfo('ins-1');
+    // 服务把实例元数据与镜像源交给平台，由平台自行决定从哪个仓库取 Release。
+    expect(platform.getUpdateInfo).toHaveBeenCalledWith({
+      metadata: instance.platform.metadata,
+      mirrors: [],
+    });
     expect(info.installed).toBe(true);
     expect(info.currentVersion).toBe('v1.0.0');
     expect(info.releases[0].tag_name).toBe('v2.0.0');
-    expect(githubHelpers.fetchReleases).toHaveBeenCalledWith([], 'SnowLuma/SnowLuma');
   });
 });

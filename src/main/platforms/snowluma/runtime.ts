@@ -3,13 +3,15 @@ import { dirname, join } from 'node:path';
 import { BaseBotPlatform } from '../base-platform';
 import type { StartCommand } from '../../../shared/domain/bot-platform';
 import type {
+  GithubRelease,
   InstallContext,
   InstallResult,
   PlatformConfigureInput,
   PlatformInstallParam,
+  PlatformUpdateQuery,
 } from '../../../shared/domain/bot-platform';
 import { MofoxError } from '../../../shared/domain/error';
-import { findReleaseAssets, hasFiles, installGithubRelease } from '../../utils/git/github';
+import { fetchReleases, findReleaseAssets, githubRepoFromUrl, hasFiles, installGithubRelease } from '../../utils/git/github';
 import { writeOnebotAdapterConfig } from '../onebot-adapter';
 
 // SnowLuma 平台适配器：按声明的资产正则选取发行资产，并定义安装根校验与多级启动入口探测。
@@ -76,6 +78,25 @@ export class SnowLumaPlatform extends BaseBotPlatform {
    * @returns 包含版本号、安装路径、实例元数据与安装期数据的安装结果。
    * @throws {MofoxError} 当前系统无对应发行资产时由资产选择器抛出。
    */
+  /**
+   * 查询 SnowLuma 的版本信息：按实例元数据中记录的仓库地址自行获取 Release 列表。
+   *
+   * 地址取自实例元数据（安装时写入的 fork/官方地址），缺失时回退平台默认元数据；
+   * 两者均未提供有效地址时抛出干净的业务错误而非运行时异常。
+   *
+   * @param query - 查询输入：实例平台元数据与可用镜像源。
+   * @returns SnowLuma 仓库的全部 Release 列表。
+   * @throws {MofoxError} 仓库地址无效时抛出 `INVALID_ARGUMENT`。
+   */
+  override async getUpdateInfo(query: PlatformUpdateQuery): Promise<GithubRelease[]> {
+    const githubUrl = query.metadata?.['github']?.trim() || this.defaultMetadata['github'];
+    if (!githubUrl) {
+      throw new MofoxError('INVALID_ARGUMENT', 'SnowLuma 未配置发行仓库地址');
+    }
+    const repository = githubRepoFromUrl(githubUrl);
+    return fetchReleases(query.mirrors, repository);
+  }
+
   override async install(context: InstallContext): Promise<InstallResult> {
     const { githubUrl, repository, assetPattern } = this.resolveInstallSource(
       context,

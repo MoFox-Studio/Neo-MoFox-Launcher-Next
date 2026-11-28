@@ -1,4 +1,8 @@
 import type { MirrorSource } from './mirror';
+import type { GithubRelease } from './github';
+
+/** 平台版本信息涉及的 Release 结构；由本模块对外复导出。 */
+export type { GithubRelease };
 
 /** 平台运行前置条件的检查结果，供界面展示不可用原因。 */
 export interface SystemRequirement {
@@ -152,6 +156,23 @@ export interface PlatformConfig {
 export interface PlatformUpdater {
   getLatestVersion(): Promise<string>;
   update(context: InstallContext): Promise<InstallResult>;
+  /**
+   * 查询平台的版本与更新信息（全部 Release 列表）。
+   * 由平台自行获取：发行地址取自查询输入中的实例元数据（`github` 键），
+   * 缺失时回退到平台默认元数据；更新服务不代为解析或请求来源。
+   */
+  getUpdateInfo(query: PlatformUpdateQuery): Promise<GithubRelease[]>;
+}
+
+/**
+ * 平台版本与更新信息的查询输入。
+ * 来源地址以实例持久化元数据中的值为准：安装时写入的 fork/官方地址决定后续查询目标。
+ */
+export interface PlatformUpdateQuery {
+  /** 实例平台记录中持久化的元数据；手动导入且未解析平台时可能为 `null`。 */
+  readonly metadata: Record<string, string> | null;
+  /** 可用镜像源列表，供平台按顺序轮询发行地址。 */
+  readonly mirrors: readonly MirrorSource[];
 }
 
 /** 根据平台安装路径生成实际子进程启动命令的能力契约。 */
@@ -164,7 +185,8 @@ export interface BotPlatform
   extends BotPlatformMetadata, PlatformInstaller, PlatformConfig, PlatformUpdater, PlatformRuntime {
   /**
    * 平台的默认实例元数据（`github`、`assetPattern`、`platformName` 等键）：既是缺少
-   * 元数据的旧实例在迁移回填时的默认值，也是安装器未收到自定义安装参数时的默认安装来源。
+   * 元数据的旧实例在迁移回填时的默认值，也是安装器未收到自定义参数时的默认安装来源，
+   * 以及版本信息查询在实例元数据缺失 GitHub 地址时的回退来源。
    * 由各平台自行声明，启动器只在迁移回填时读取；安装流程中的元数据始终由安装器显式返回。
    */
   readonly defaultMetadata: Record<string, string>;

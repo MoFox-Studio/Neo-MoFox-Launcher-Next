@@ -1,10 +1,12 @@
 import type {
   BotPlatform,
+  GithubRelease,
   InstallContext,
   InstallResult,
   PlatformAvailability,
   PlatformConfigureInput,
   PlatformInstallParam,
+  PlatformUpdateQuery,
   StartCommand,
 } from '../../shared/domain/bot-platform';
 import { MofoxError } from '../../shared/domain/error';
@@ -130,6 +132,18 @@ export abstract class BaseBotPlatform implements BotPlatform {
   async update(context: InstallContext): Promise<InstallResult> {
     return this.install(context);
   }
+
+  /**
+   * 查询平台的版本与更新信息（全部 Release 列表）。
+   *
+   * 刻意不在基类提供实现：发行地址的存放位置、资产命名规则是各平台自己的
+   * 知识，基类无权假设所有平台都托管在 GitHub 上。各平台按实例元数据中
+   * 记录的地址自行获取；元数据缺失时应回退到平台自身的默认元数据。
+   *
+   * @param query - 查询输入：实例平台元数据与可用镜像源。
+   * @returns 平台仓库的全部 Release 列表（含预发布与旧版本）。
+   */
+  abstract getUpdateInfo(query: PlatformUpdateQuery): Promise<GithubRelease[]>;
 
   /**
    * 返回实例的启动命令；具体平台需根据平台安装路径探测入口文件。

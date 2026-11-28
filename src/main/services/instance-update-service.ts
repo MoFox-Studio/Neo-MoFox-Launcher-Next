@@ -25,7 +25,6 @@ import {
   switchBranch,
   updateToLatest,
 } from '../utils/git/git';
-import { fetchReleases, githubRepoFromUrl } from '../utils/git/github';
 
 /** 更新操作写入主进程日志文件的回调；`level` 区分信息与错误。 */
 export type UpdateLogWriter = (level: 'info' | 'error', message: string) => void;
@@ -207,8 +206,12 @@ export class InstanceUpdateService {
   /**
    * 获取平台适配器的版本与更新信息。
    *
+   * Release 的获取由平台各自实现：平台按实例元数据中记录的 GitHub 地址
+   * （安装时写入的 fork/官方仓库）自行查询发行列表，更新服务只组装实例侧
+   * 的安装状态，不代为解析来源或发起请求。
+   *
    * @param instanceId - 实例 ID。
-   * @returns 包含是否安装、当前版本与可用 Release 列表的 PlatformUpdateInfo。
+   * @returns 包含是否安装、当前版本与平台返回的 Release 列表的 PlatformUpdateInfo。
    */
   async getPlatformInfo(instanceId: string): Promise<PlatformUpdateInfo> {
     const instance = await this.find(instanceId);
@@ -217,10 +220,10 @@ export class InstanceUpdateService {
       return { installed: false, currentVersion: null, releases: [] };
     }
     const platform = this.registry.get(instance.platform.id);
-    // 平台元数据中的 GitHub 地址是安装/更新来源的唯一声明点；仓库归档时用户可
-    // 通过自定义安装参数写入 fork 地址，更新流程据此取到与安装一致的仓库。
-    const repository = githubRepoFromUrl(platform.defaultMetadata['github'] ?? '');
-    const releases = await fetchReleases(this.mirrors.list(), repository);
+    const releases = await platform.getUpdateInfo({
+      metadata: instance.platform.metadata,
+      mirrors: this.mirrors.list(),
+    });
     this.log(
       'info',
       `[${instance.name}] 平台版本信息: 当前=${instance.platform.version ?? '未知'} 可用版本=${releases.length} 个`,
