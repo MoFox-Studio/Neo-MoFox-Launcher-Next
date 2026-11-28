@@ -36,6 +36,7 @@ const request: InstallRequest = {
   installWebui: false,
   webuiApiKey: '',
   webuiHttpPort: 8000,
+  platformParams: {},
   targetDir: 'D:\\Bots',
 };
 

@@ -19,6 +19,11 @@ const gitHelpers = vi.hoisted(() => ({
 
 const githubHelpers = vi.hoisted(() => ({
   fetchReleases: vi.fn(),
+  // 更新服务会用真实实现从元数据中的 GitHub 地址解析 owner/repo。
+  githubRepoFromUrl: (url: string) => {
+    const segments = url.replace(/^https:\/\/github\.com\//, '').split('/');
+    return `${segments[0]}/${segments[1]}`;
+  },
 }));
 
 vi.mock('../../../src/main/utils/git/git', () => gitHelpers);
@@ -53,7 +58,7 @@ function createService(
   };
   const registry = {
     get: vi.fn(() => ({
-      repository: 'SnowLuma/SnowLuma',
+      defaultMetadata: { github: 'https://github.com/SnowLuma/SnowLuma' },
       update:
         platformImpl?.update ??
         (async (ctx: InstallContext): Promise<InstallResult> => {

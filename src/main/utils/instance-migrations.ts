@@ -6,6 +6,8 @@ import {
   type InstanceRepositoryFile,
   type InstalledPlatform,
 } from '../../shared/domain/instance';
+import { NapCatPlatform } from '../platforms/napcat/runtime';
+import { SnowLumaPlatform } from '../platforms/snowluma/runtime';
 
 // ─── 实例结构迁移 ─────────────────────────────────────────────────────────
 //
@@ -22,7 +24,7 @@ import {
 export const DEFAULT_INSTANCE: Required<Omit<Instance, 'id'>> = {
   name: '',
   mofoxInstallDir: '',
-  platform: { id: null, installDir: null, version: null },
+  platform: { id: null, installDir: null, version: null, metadata: null },
   venvDir: '',
   status: 'stopped',
   createdAt: 0,
@@ -52,7 +54,40 @@ const MIGRATIONS: Readonly<Record<number, (file: VersionedFile) => VersionedFile
   6: migrateV6ToV7,
   7: migrateV7ToV8,
   8: migrateV8ToV9,
+  9: migrateV9ToV10,
 };
+
+/**
+ * 内置平台的默认实例元数据，供缺少元数据或元数据键名对不上的旧实例回填。
+ *
+ * 直接从平台类读取 `defaultMetadata`：默认元数据的唯一声明点在各平台自身，
+ * 迁移层只按平台 ID 取用，不做任何额外加工。未知平台 ID 不参与回填。
+ */
+const BUILTIN_PLATFORM_DEFAULT_METADATA: Readonly<Record<string, Record<string, string>>> = {
+  napcat: new NapCatPlatform().defaultMetadata,
+  snowluma: new SnowLumaPlatform().defaultMetadata,
+};
+
+/**
+ * 按回填规则解析实例的平台元数据。
+ *
+ * 规则：实例已带有元数据且键名能覆盖对应平台默认元数据的全部键（种类、名称对得上）
+ * 时保留安装器写入的原值；元数据缺失或键名对不上时直接填默认元数据。
+ * 未知平台 ID 没有默认元数据可填，保持原值（缺失即为 `null`）。
+ *
+ * @param platformId - 平台适配器 ID。
+ * @param metadata - 实例记录中解析出的元数据。
+ * @returns 回填后的元数据；未知平台且无元数据时为 `null`。
+ */
+function resolvePlatformMetadata(
+  platformId: string | null,
+  metadata: Record<string, string> | null,
+): Record<string, string> | null {
+  const defaults = platformId ? BUILTIN_PLATFORM_DEFAULT_METADATA[platformId] : undefined;
+  if (!defaults) return metadata;
+  if (metadata && Object.keys(defaults).every((key) => key in metadata)) return metadata;
+  return { ...defaults };
+}
 
 /**
  * 把 `instances.json` 解析值规范化为当前版本的仓库结构。
@@ -319,6 +354,23 @@ function migrateV8ToV9(file: VersionedFile): VersionedFile {
   return { version: 9, instances };
 }
 
+/**
+ * v9 → v10：新增 `platform.metadata` 元数据字段。
+ *
+ * 平台安装器在安装时显式写入的元数据（GitHub 地址、Release 资产正则等）随 v10 起持久化。
+ * 旧记录没有任何元数据，这里按平台 ID 回填内置平台的默认元数据；键名解析与兜底
+ * 由 {@link resolvePlatform} 统一处理（安装器元数据键名与默认元数据对得上时保留原值，
+ * 否则填默认元数据），未知平台 ID 保持 `null`。
+ */
+function migrateV9ToV10(file: VersionedFile): VersionedFile {
+  const instances = file.instances.map((record) => {
+    const value = asRecord(record);
+    value.platform = resolvePlatform(value);
+    return value;
+  });
+  return { version: 10, instances };
+}
+
 // ─── Legacy instance path migration ───────────────────────────────────────
 
 /**
@@ -348,7 +400,7 @@ export function upgradeInstancePathsToV2(record: {
   if (!platform && platformId) {
     // v1 靠 dirname(installPath)/<platformId> 兄弟目录回退定位平台；当前结构把它烘焙为显式路径。
     const installDir = mofoxInstallDir ? joinPath(parentDir(mofoxInstallDir), platformId) : '';
-    if (installDir) platform = { id: platformId, installDir, version: null };
+    if (installDir) platform = { id: platformId, installDir, version: null, metadata: null };
   }
   return { mofoxInstallDir, platform: toCompletePlatform(platform) };
 }
@@ -390,47 +442,56 @@ function resolvePlatform(value: Record<string, unknown>): InstalledPlatform {
   const id = flat?.id || inherited?.id || preferredId || '';
   let installDir = flat?.installDir || inherited?.installDir || legacyPlatformPath || '';
   let version = flat?.version || inherited?.version || legacyPlatformVersion || '';
+  const metadata = flat?.metadata || inherited?.metadata || null;
 
   if (!installDir && id && mofoxInstallDir) {
     // v1 靠 dirname(mofoxInstallDir)/<id> 兄弟目录回退定位平台；当前结构把它烘焙为显式路径。
     installDir = joinPath(parentDir(mofoxInstallDir), id);
   }
-  return toCompletePlatform({ id, installDir, version });
+  const complete = toCompletePlatform({ id, installDir, version, metadata });
+  // 加载/迁移路径的默认元数据回填：安装器元数据键名与默认元数据对得上时保留，否则填默认。
+  return { ...complete, metadata: resolvePlatformMetadata(complete.id, complete.metadata) };
 }
 
 /**
  * 把部分平台字段补齐为完整的 {@link InstalledPlatform}：空字符串一律落为 `null`。
  *
  * @param platform - 可能缺字段的平台对象。
- * @returns 三个字段齐全的平台对象。
+ * @returns 四个字段齐全的平台对象。
  */
 function toCompletePlatform(
   platform: {
     id: string | null;
     installDir: string | null;
     version: string | null;
+    metadata?: Record<string, string> | null;
   } | null,
 ): InstalledPlatform {
   return {
     id: platform?.id || null,
     installDir: platform?.installDir || null,
     version: platform?.version || null,
+    metadata: platform?.metadata ?? null,
   };
 }
 
 /**
- * 规范化平铺平台对象：从 `{ id, installDir, version }`（或 v2-v5 字典中的单条描述）中
- * 提取字段，缺失或空字符串一律落为 `null`。
+ * 规范化平铺平台对象：从 `{ id, installDir, version, metadata }`（或 v2-v5 字典中的单条描述）
+ * 中提取字段，缺失或空字符串一律落为 `null`。
+ *
+ * 只做结构规范化，不应用默认元数据回填；回填仅在实例加载/迁移路径
+ * （{@link resolvePlatform}）中执行，仓库的 create/update 需要原样保留安装器写入的元数据。
  *
  * @param value - 平台对象或字典条目。
- * @returns 三个字段齐全的平台对象。
+ * @returns 四个字段齐全的平台对象。
  */
 export function normalizePlatformValue(value: unknown): InstalledPlatform {
-  if (!isRecord(value)) return { id: null, installDir: null, version: null };
+  if (!isRecord(value)) return { id: null, installDir: null, version: null, metadata: null };
   return toCompletePlatform({
     id: firstString(value.id),
     installDir: firstString(value.installDir),
     version: firstString(value.version),
+    metadata: normalizeMetadataRecord(value.metadata),
   });
 }
 
@@ -446,14 +507,34 @@ function flattenPlatformsDict(value: unknown): InstalledPlatform | null {
   for (const [id, raw] of Object.entries(value)) {
     if (!id.trim()) continue;
     if (typeof raw === 'string' && raw.trim()) {
-      return { id, installDir: raw, version: null };
+      return { id, installDir: raw, version: null, metadata: null };
     }
     if (!isRecord(raw)) continue;
     const installDir = firstString(raw.installDir);
     if (!installDir) continue;
-    return toCompletePlatform({ id, installDir, version: firstString(raw.version) });
+    return toCompletePlatform({
+      id,
+      installDir,
+      version: firstString(raw.version),
+      metadata: normalizeMetadataRecord(raw.metadata),
+    });
   }
   return null;
+}
+
+/**
+ * 规范化元数据字典：只保留键名非空且值为字符串的条目，其余丢弃。
+ *
+ * @param value - 未经类型约束的元数据字典。
+ * @returns 规范化后的元数据；没有任何有效条目时为 `null`。
+ */
+function normalizeMetadataRecord(value: unknown): Record<string, string> | null {
+  if (!isRecord(value)) return null;
+  const result: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (key.trim() && typeof entry === 'string') result[key] = entry;
+  }
+  return Object.keys(result).length > 0 ? result : null;
 }
 
 // ─── 路径辅助（仅迁移期使用） ─────────────────────────────────────────────

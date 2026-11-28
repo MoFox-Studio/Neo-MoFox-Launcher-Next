@@ -9,9 +9,11 @@ import type { InstallTaskContext, PlatformInstallResult } from './types';
  *
  * 平台安装器在 `stageDir/.platform-work` 内下载解压，成功后把确认的根目录移动为
  * `stageDir/platform`，保证后续配置任务使用统一的目录约定。
+ * 用户填写的自定义安装参数经 `InstallContext.params` 原样传给安装器；
+ * 安装器显式返回的元数据原样回传给主服务持久化，启动器不代写任何键。
  *
  * @param ctx - 安装任务上下文；`platform` 由主服务按请求解析并注入。
- * @returns 平台发行版本号，供注册实例时回填。
+ * @returns 平台发行版本号与安装器显式指定的实例元数据。
  * @throws {MofoxError} 未解析到平台或平台安装失败时抛出。
  */
 export async function installPlatform(ctx: InstallTaskContext): Promise<PlatformInstallResult> {
@@ -29,6 +31,7 @@ export async function installPlatform(ctx: InstallTaskContext): Promise<Platform
     targetDir: join(ctx.stageDir, 'platform'),
     mirrors: ctx.mirrors,
     signal: ctx.signal,
+    params: { ...ctx.request.platformParams },
   };
   const result = await ctx.platform.install(installContext);
 
@@ -36,7 +39,11 @@ export async function installPlatform(ctx: InstallTaskContext): Promise<Platform
   await moveTo(ctx.stageDir, result.installPath);
   await rm(work, { recursive: true, force: true }).catch(() => undefined);
   ctx.progress('平台适配器安装完成', 1);
-  return { version: result.version };
+  return {
+    version: result.version,
+    metadata: result.metadata ? { ...result.metadata } : null,
+    details: result.details ? { ...result.details } : undefined,
+  };
 }
 
 /**

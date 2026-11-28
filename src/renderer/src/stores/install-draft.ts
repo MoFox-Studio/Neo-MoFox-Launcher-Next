@@ -1,11 +1,13 @@
 import { defineStore } from 'pinia';
 import { computed, reactive, ref } from 'vue';
+import type { PlatformInstallParam } from '@shared/domain/bot-platform';
 import type { InstallRequest, InstallTargetCheck } from '@shared/domain/install';
 import { mofoxApi } from '@/services/mofox-api';
 import {
   validateApiKey,
   validateBotNickname,
   validateInstanceName,
+  validatePlatformParamValue,
   validateQQNumber,
   validateTargetDir,
   validateWebuiHttpPort,
@@ -28,8 +30,16 @@ const createEmptyDraft = (): InstallRequest => ({
   installWebui: true,
   webuiApiKey: '',
   webuiHttpPort: 8000,
+  platformParams: {},
   targetDir: '',
 });
+
+/** 读取单个参数定义的默认值；布尔值序列化为 `'true'`/`'false'`，其余缺省为空串。 */
+function defaultParamValue(def: PlatformInstallParam): string {
+  if (def.kind === 'boolean') return def.defaultValue === true ? 'true' : 'false';
+  if (def.kind === 'hint') return '';
+  return def.defaultValue ?? '';
+}
 
 /**
  * 安装向导的草稿数据源：集中承载用户输入与逐字段校验，
@@ -38,20 +48,33 @@ const createEmptyDraft = (): InstallRequest => ({
 export const useInstallDraftStore = defineStore('install-draft', () => {
   const draft = ref<InstallRequest>(createEmptyDraft());
   const touched = reactive<Record<string, boolean>>({});
+  /** 当前所选平台声明的自定义安装参数；由平台选择步骤在加载/切换平台时写入。 */
+  const platformParamDefs = ref<readonly PlatformInstallParam[]>([]);
 
-  const fieldErrors = computed(() => ({
-    instanceName: validateInstanceName(draft.value.instanceName),
-    botQQ: validateQQNumber(draft.value.botQQ),
-    botNickname: validateBotNickname(draft.value.botNickname),
-    ownerQQ: validateQQNumber(draft.value.ownerQQ),
-    apiKey: validateApiKey(draft.value.apiKey),
-    wsPort: validateWsPort(draft.value.wsPort),
-    webuiKey: draft.value.installWebui ? validateWebuiKey(draft.value.webuiApiKey) : '',
-    webuiHttpPort: draft.value.installWebui
-      ? validateWebuiHttpPort(draft.value.webuiHttpPort, draft.value.wsPort)
-      : '',
-    targetDir: validateTargetDir(draft.value.targetDir),
-  }));
+  const fieldErrors = computed(() => {
+    const errors: Record<string, string> = {
+      instanceName: validateInstanceName(draft.value.instanceName),
+      botQQ: validateQQNumber(draft.value.botQQ),
+      botNickname: validateBotNickname(draft.value.botNickname),
+      ownerQQ: validateQQNumber(draft.value.ownerQQ),
+      apiKey: validateApiKey(draft.value.apiKey),
+      wsPort: validateWsPort(draft.value.wsPort),
+      webuiKey: draft.value.installWebui ? validateWebuiKey(draft.value.webuiApiKey) : '',
+      webuiHttpPort: draft.value.installWebui
+        ? validateWebuiHttpPort(draft.value.webuiHttpPort, draft.value.wsPort)
+        : '',
+      targetDir: validateTargetDir(draft.value.targetDir),
+    };
+    // 平台自定义安装参数按 `param:<key>` 键参与统一校验与 allValid 汇总。
+    for (const def of platformParamDefs.value) {
+      if (def.kind === 'hint') continue;
+      errors[`param:${def.key}`] = validatePlatformParamValue(
+        def,
+        draft.value.platformParams[def.key],
+      );
+    }
+    return errors;
+  });
 
   const allValid = computed(() =>
     Object.values(fieldErrors.value).every((message) => message === ''),
@@ -70,8 +93,35 @@ export const useInstallDraftStore = defineStore('install-draft', () => {
     return Boolean(touched[field]);
   }
 
-  function isInvalid(field: keyof typeof fieldErrors.value): boolean {
-    return Boolean(touched[field]) && fieldErrors.value[field] !== '';
+  function isInvalid(field: string): boolean {
+    return Boolean(touched[field]) && (fieldErrors.value[field] ?? '') !== '';
+  }
+
+  function fieldError(field: string): string {
+    return fieldErrors.value[field] ?? '';
+  }
+
+  /**
+   * 应用平台参数定义并初始化参数草稿。
+   *
+   * 在选择/切换平台时由平台步骤调用：写入当前平台的参数定义供校验与摘要使用，
+   * 已有同名参数值保留（用户回退到本步骤时不丢输入），缺失的键填入声明默认值。
+   *
+   * @param defs - 平台声明的安装参数；「不安装平台」时传空数组。
+   */
+  function applyPlatformParams(defs: readonly PlatformInstallParam[]): void {
+    platformParamDefs.value = defs;
+    const next: Record<string, string> = {};
+    for (const def of defs) {
+      if (def.kind === 'hint') continue;
+      next[def.key] = draft.value.platformParams[def.key] ?? defaultParamValue(def);
+    }
+    draft.value.platformParams = next;
+  }
+
+  /** 更新单个平台安装参数的草稿值。 */
+  function setPlatformParam(key: string, value: string): void {
+    draft.value.platformParams = { ...draft.value.platformParams, [key]: value };
   }
 
   function set<K extends keyof InstallRequest>(field: K, value: InstallRequest[K]): void {
@@ -131,6 +181,7 @@ export const useInstallDraftStore = defineStore('install-draft', () => {
   function reset(): void {
     draft.value = createEmptyDraft();
     for (const key of Object.keys(touched)) delete touched[key];
+    platformParamDefs.value = [];
     targetDirCheck.value = null;
     validatingTargetDir.value = false;
     targetDirCheckError.value = '';
@@ -143,9 +194,13 @@ export const useInstallDraftStore = defineStore('install-draft', () => {
     targetDirCheck,
     validatingTargetDir,
     targetDirCheckError,
+    platformParamDefs,
     touch,
     isTouched,
     isInvalid,
+    fieldError,
+    applyPlatformParams,
+    setPlatformParam,
     set,
     validateTargetDirRemote,
     reset,

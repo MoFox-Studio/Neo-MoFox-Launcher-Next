@@ -25,7 +25,7 @@ import {
   switchBranch,
   updateToLatest,
 } from '../utils/git/git';
-import { fetchReleases } from '../utils/git/github';
+import { fetchReleases, githubRepoFromUrl } from '../utils/git/github';
 
 /** 更新操作写入主进程日志文件的回调；`level` 区分信息与错误。 */
 export type UpdateLogWriter = (level: 'info' | 'error', message: string) => void;
@@ -217,7 +217,10 @@ export class InstanceUpdateService {
       return { installed: false, currentVersion: null, releases: [] };
     }
     const platform = this.registry.get(instance.platform.id);
-    const releases = await fetchReleases(this.mirrors.list(), platform.repository);
+    // 平台元数据中的 GitHub 地址是安装/更新来源的唯一声明点；仓库归档时用户可
+    // 通过自定义安装参数写入 fork 地址，更新流程据此取到与安装一致的仓库。
+    const repository = githubRepoFromUrl(platform.defaultMetadata['github'] ?? '');
+    const releases = await fetchReleases(this.mirrors.list(), repository);
     this.log(
       'info',
       `[${instance.name}] 平台版本信息: 当前=${instance.platform.version ?? '未知'} 可用版本=${releases.length} 个`,

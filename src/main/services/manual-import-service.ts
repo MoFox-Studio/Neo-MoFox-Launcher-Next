@@ -84,8 +84,8 @@ export class ManualImportService {
       venvDir,
       platform:
         platformId && resolvedPlatformDir
-          ? { id: platformId, installDir: resolvedPlatformDir, version: null }
-          : { id: null, installDir: null, version: null },
+          ? { id: platformId, installDir: resolvedPlatformDir, version: null, metadata: null }
+          : { id: null, installDir: null, version: null, metadata: null },
     });
     console.info(`[import] 实例已导入：${instance.name}（${instance.id}）`);
     return { instanceId: instance.id };

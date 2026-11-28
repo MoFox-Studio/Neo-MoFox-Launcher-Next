@@ -10,6 +10,7 @@ const FALLBACK_PLATFORMS: readonly BotPlatformMetadata[] = [
     supportedPlatforms: ['win32'],
     supportedArch: ['x64'],
     latestVersion: '4.2.19',
+    installParams: [],
   },
   {
     id: 'snowluma',
@@ -18,6 +19,7 @@ const FALLBACK_PLATFORMS: readonly BotPlatformMetadata[] = [
     supportedPlatforms: ['win32', 'linux'],
     supportedArch: ['x64', 'arm64'],
     latestVersion: '1.9.2',
+    installParams: [],
   },
 ];
 
@@ -56,6 +58,8 @@ export class PlatformMetadataService {
       latestVersion: platform.latestVersion,
       supportedPlatforms: [...platform.supportedPlatforms],
       supportedArch: [...platform.supportedArch],
+      // 参数定义对象本身也要拷贝，避免渲染端修改返回值后污染平台声明的原始定义。
+      installParams: platform.installParams.map((param) => ({ ...param })),
     }));
   }
 }

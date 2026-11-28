@@ -7,6 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { downloadReleaseAsset, parseChecksum } from '../../../src/main/utils/git/github';
+import { findReleaseAssets, githubRepoFromUrl } from '../../../src/main/utils/git/github';
 import { downloadRange } from '../../../src/main/utils/range-downloader';
 import { setUnverifiedDownloadConfirmation } from '../../../src/main/utils/git/download-consent';
 
@@ -175,6 +176,48 @@ function installContext(version = 'latest'): InstallContext {
     mirrors: MIRRORS,
   };
 }
+
+describe('findReleaseAssets and githubRepoFromUrl', () => {
+  it('matches platform release asset names by the declared pattern', () => {
+    const napcatPattern = '^NapCat\\.Shell\\.Windows\\.Node\\.zip$';
+    const assets = [
+      { name: 'NapCat.Shell.zip', browser_download_url: 'https://github.com/a/b/releases/download/v1/NapCat.Shell.zip' },
+      { name: 'NapCat.Shell.Windows.Node.zip', browser_download_url: 'https://github.com/a/b/releases/download/v1/NapCat.Shell.Windows.Node.zip' },
+    ];
+    expect(findReleaseAssets(assets, napcatPattern).map((asset) => asset.name)).toEqual([
+      'NapCat.Shell.Windows.Node.zip',
+    ]);
+  });
+
+  it('excludes lite packages in the SnowLuma pattern and keeps multi-system suffixes', () => {
+    const pattern = '^SnowLuma-(?!.*-lite).+-(win-x64|linux-x64|linux-arm64)\\.(zip|tar\\.gz)$';
+    const assets = [
+      { name: 'SnowLuma-v1.9.2-lite-linux-x64.tar.gz', browser_download_url: 'https://github.com/a/b/x' },
+      { name: 'SnowLuma-v1.9.2-linux-x64.tar.gz', browser_download_url: 'https://github.com/a/b/x' },
+      { name: 'SnowLuma-v1.9.2-win-x64.zip', browser_download_url: 'https://github.com/a/b/x' },
+      { name: 'SnowLuma-v1.9.2-win-arm64.zip', browser_download_url: 'https://github.com/a/b/x' },
+    ];
+    expect(findReleaseAssets(assets, pattern).map((asset) => asset.name)).toEqual([
+      'SnowLuma-v1.9.2-linux-x64.tar.gz',
+      'SnowLuma-v1.9.2-win-x64.zip',
+    ]);
+  });
+
+  it('parses owner/repo from GitHub URLs with tolerated suffixes', () => {
+    expect(githubRepoFromUrl('https://github.com/NapNeko/NapCatQQ')).toBe('NapNeko/NapCatQQ');
+    expect(githubRepoFromUrl('https://github.com/SnowLuma/SnowLuma/')).toBe('SnowLuma/SnowLuma');
+    expect(githubRepoFromUrl('https://github.com/foo/bar.git')).toBe('foo/bar');
+    expect(githubRepoFromUrl('https://github.com/foo/bar/releases')).toBe('foo/bar');
+  });
+
+  it('rejects non-GitHub or malformed repository URLs', () => {
+    expect(() => githubRepoFromUrl('')).toThrow();
+    expect(() => githubRepoFromUrl('https://example.com/a/b')).toThrow();
+    expect(() => githubRepoFromUrl('http://github.com/a/b')).toThrow();
+    expect(() => githubRepoFromUrl('https://user:pass@github.com/a/b')).toThrow();
+    expect(() => githubRepoFromUrl('https://github.com/a')).toThrow();
+  });
+});
 
 describe('describeNetworkError', () => {
   it('explains common HTTP status codes', () => {

@@ -2,7 +2,7 @@
  * 实例仓库文件格式版本；每次字段或语义变更必须递增版本号，
  * 并在 `src/main/utils/instance-migrations.ts` 中提供从旧版本到新版本的一步迁移分支。
  */
-export const INSTANCES_VERSION = 9;
+export const INSTANCES_VERSION = 10;
 
 /** 实例仓库磁盘布局：版本号 + 规范化实例数组。 */
 export interface InstanceRepositoryFile {
@@ -15,7 +15,7 @@ export type InstanceStatus = 'running' | 'stopped' | 'starting' | 'stopping' | '
 
 /**
  * 单个平台适配器的已安装信息；字段缺省时统一为 `null`，保证对象结构完整覆盖全部字段。
- * 未安装平台时三者均为 `null`。
+ * 未安装平台时四者均为 `null`。
  */
 export interface InstalledPlatform {
   /** 平台适配器 ID（如 `napcat`、`snowluma`）；未安装平台时为 `null`。 */
@@ -24,6 +24,11 @@ export interface InstalledPlatform {
   installDir: string | null;
   /** 实际安装的平台适配器发布版本；手动导入且未知时为 `null`。 */
   version: string | null;
+  /**
+   * 平台安装器在安装时明确写入的自定义元数据（如 GitHub 地址、Release 资产正则等，
+   * 供后续更新流程使用）；键值均为字符串。安装器未提供或旧实例未回填时为 `null`。
+   */
+  metadata: Record<string, string> | null;
 }
 
 /** 实例附加信息字典；沿用旧启动器的 `extra` 结构，字段缺省时统一为 `false`。 */

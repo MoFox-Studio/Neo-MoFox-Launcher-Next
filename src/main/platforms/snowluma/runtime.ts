@@ -6,19 +6,59 @@ import type {
   InstallContext,
   InstallResult,
   PlatformConfigureInput,
+  PlatformInstallParam,
 } from '../../../shared/domain/bot-platform';
 import { MofoxError } from '../../../shared/domain/error';
-import { hasFiles, installGithubRelease } from '../../utils/git/github';
+import { findReleaseAssets, hasFiles, installGithubRelease } from '../../utils/git/github';
 import { writeOnebotAdapterConfig } from '../onebot-adapter';
+
+// SnowLuma 平台适配器：按声明的资产正则选取发行资产，并定义安装根校验与多级启动入口探测。
+
+/**
+ * SnowLuma 官方完整发行包的资产名正则；与默认元数据中的 `assetPattern` 保持一致。
+ * 负向前瞻排除 `-lite` 包，后缀覆盖 Windows ZIP 与 Linux tar.gz。
+ */
+const RELEASE_ASSET_PATTERN =
+  '^SnowLuma-(?!.*-lite).+-(win-x64|linux-x64|linux-arm64)\\.(zip|tar\\.gz)$';
+
+/** SnowLuma 官方仓库地址；上游已归档，用户可通过安装参数改用 fork。 */
+const OFFICIAL_GITHUB_URL = 'https://github.com/SnowLuma/SnowLuma';
 
 // SnowLuma 平台适配器：定义 Release 资产筛选、安装根校验与多级启动入口探测。
 export class SnowLumaPlatform extends BaseBotPlatform {
   readonly id = 'snowluma';
   readonly name = 'SnowLuma';
   readonly description = '基于 SnowLuma 的 OneBot 11 接入，跨平台轻量，推荐使用。';
-  readonly repository = 'SnowLuma/SnowLuma';
   readonly supportedPlatforms = ['win32', 'linux'] as Array<'win32' | 'linux'>;
   readonly supportedArch = ['x64', 'arm64'] as Array<'x64' | 'arm64'>;
+  readonly installParams: PlatformInstallParam[] = [
+    {
+      kind: 'hint',
+      level: 'info',
+      text: 'SnowLuma 支持 Windows / Linux 的 x64 与 arm64 架构；官方仓库已归档，可在下方改用可用的 fork 仓库。',
+    },
+    {
+      kind: 'text',
+      key: 'github',
+      label: 'GitHub 仓库地址',
+      placeholder: OFFICIAL_GITHUB_URL,
+      format: 'github-url',
+      description: '留空使用内置默认仓库；官方仓库已归档时可填入仍可下载的 fork 地址。',
+    },
+    {
+      kind: 'text',
+      key: 'assetPattern',
+      label: '发行资产名正则',
+      placeholder: RELEASE_ASSET_PATTERN,
+      format: 'regex',
+      description: '按资产文件名匹配下载包；留空使用内置正则。',
+    },
+  ];
+  readonly defaultMetadata: Record<string, string> = {
+    github: OFFICIAL_GITHUB_URL,
+    assetPattern: RELEASE_ASSET_PATTERN,
+    platformName: 'SnowLuma',
+  };
 
   /** 构造 SnowLuma 平台实例并固定版本号。 */
   constructor() {
@@ -28,32 +68,42 @@ export class SnowLumaPlatform extends BaseBotPlatform {
   /**
    * 通过 GitHub Release 安装 SnowLuma 完整发行包。
    *
-   * 自动过滤 lite 包，并根据当前系统选择 Windows ZIP 或 Linux tar.gz 资产。
+   * 仓库地址与资产正则可由用户安装参数覆盖（官方仓库已归档），缺省时使用默认元数据；
+   * 先按正则选取候选资产（排除 lite 包），再按当前系统收敛。安装器显式决定写入
+   * 实例数据的元数据，并记录本次实际使用的来源，供后续更新复用。
    *
    * @param context - 安装上下文。
-   * @returns 包含版本号与安装路径的安装结果。
+   * @returns 包含版本号、安装路径、实例元数据与安装期数据的安装结果。
    * @throws {MofoxError} 当前系统无对应发行资产时由资产选择器抛出。
    */
   override async install(context: InstallContext): Promise<InstallResult> {
-    const platformPart = resolveAssetPlatformPart();
-    // 过滤 lite 包，并同时接受 Windows ZIP 与 Linux tar.gz 的完整发行包。
-    return installGithubRelease(
+    const { githubUrl, repository, assetPattern } = this.resolveInstallSource(
+      context,
+      OFFICIAL_GITHUB_URL,
+      RELEASE_ASSET_PATTERN,
+    );
+    const result = await installGithubRelease(
       context,
       context.mirrors,
-      'SnowLuma/SnowLuma',
-      (release) =>
-        release.assets.find(
-          (asset) =>
-            !asset.name.includes('-lite') &&
-            asset.name.startsWith(`SnowLuma-${release.tag_name}-${platformPart}`) &&
-            (asset.name.endsWith('.zip') || asset.name.endsWith('.tar.gz')),
-        ),
+      repository,
+      (release) => {
+        const platformPart = resolveAssetPlatformPart();
+        return findReleaseAssets(release.assets, assetPattern).find((asset) =>
+          asset.name.includes(platformPart),
+        );
+      },
       async (root) =>
         (await hasFiles(root, ['index.mjs'])) &&
         ((await hasFiles(root, ['launcher.bat'])) ||
           (await hasFiles(root, ['launcher.sh'])) ||
           (await hasFiles(root, ['package.json']))),
     );
+    // 安装器显式决定持久化到实例数据的元数据；启动器只原样复制，不代写。
+    return {
+      ...result,
+      metadata: { github: githubUrl, assetPattern, platformName: this.name },
+      details: { ...result.details, assetPattern },
+    };
   }
 
   /**

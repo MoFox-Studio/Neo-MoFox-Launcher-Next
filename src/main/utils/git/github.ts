@@ -69,9 +69,68 @@ export async function installGithubRelease(
     payload,
     ...(await childDirectories(payload)).map((name) => join(payload, name)),
   ]) {
-    if (await isRoot(candidate)) return { version: release.tag_name, installPath: candidate };
+    if (await isRoot(candidate)) {
+      return { version: release.tag_name, installPath: candidate, details: { assetName: asset.name } };
+    }
   }
   throw new MofoxError('IO_ERROR', `${asset.name} 解压后的目录结构无效`);
+}
+
+/**
+ * 从 GitHub 仓库地址中解析 `owner/repo` 字符串。
+ *
+ * 接受 `https://github.com/<owner>/<repo>` 及其后缀（如 `.git`、`/releases`），
+ * 允许用户粘贴仓库主页地址。地址必须是可读的 HTTPS GitHub 地址，不接受凭据。
+ *
+ * @param url - 用户输入的 GitHub 仓库地址。
+ * @returns 归一化后的 `owner/repo` 字符串。
+ * @throws {MofoxError} 地址无效或不是 GitHub 仓库地址时抛出 `INVALID_ARGUMENT`。
+ */
+export function githubRepoFromUrl(url: string): string {
+  const trimmed = url.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new MofoxError('INVALID_ARGUMENT', `GitHub 仓库地址无效: ${trimmed || '(空)'}`);
+  }
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.username ||
+    parsed.password ||
+    parsed.hostname.toLowerCase() !== 'github.com'
+  ) {
+    throw new MofoxError('INVALID_ARGUMENT', 'GitHub 仓库地址必须是 https://github.com/owner/repo 形式');
+  }
+  const segments = parsed.pathname
+    .replace(/^\/+|\/+$/g, '')
+    .replace(/\.git$/i, '')
+    .split('/')
+    .filter(Boolean);
+  const owner = segments[0];
+  const repo = segments[1];
+  if (!owner || !repo || !/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(repo)) {
+    throw new MofoxError('INVALID_ARGUMENT', 'GitHub 仓库地址必须包含 owner 与 repo 两段路径');
+  }
+  return `${owner}/${repo}`;
+}
+
+/**
+ * 按平台声明的资产名正则从发行版资产中选取全部匹配项。
+ *
+ * 正则来源是平台安装器声明并写入实例元数据的 `assetPattern`；返回顺序与
+ * Release 资产顺序一致，调用方可在多条匹配中再按当前系统等条件收敛。
+ *
+ * @param assets - 发行版的资产列表。
+ * @param pattern - 资产文件名的正则表达式字符串。
+ * @returns 名称匹配正则的资产数组。
+ */
+export function findReleaseAssets(
+  assets: readonly ReleaseAsset[],
+  pattern: string,
+): ReleaseAsset[] {
+  const regex = new RegExp(pattern);
+  return assets.filter((asset) => regex.test(asset.name));
 }
 
 /**

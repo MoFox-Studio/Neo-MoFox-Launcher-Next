@@ -7,6 +7,64 @@ export interface SystemRequirement {
   detail?: string;
 }
 
+/** `select` 类安装参数的单个可选项。 */
+export interface PlatformInstallParamOption {
+  value: string;
+  label: string;
+}
+
+/**
+ * 平台声明的单个自定义安装参数；`kind` 决定安装向导渲染的控件形态。
+ *
+ * 所有参数值都以字符串键值对（`Record<string, string>`）在安装请求中传递；
+ * `boolean` 的值序列化为 `'true'`/`'false'`。`hint` 不是输入项，仅展示说明文字，
+ * 不产生参数值。
+ */
+export type PlatformInstallParam =
+  | {
+      kind: 'text';
+      key: string;
+      label: string;
+      description?: string;
+      placeholder?: string;
+      defaultValue?: string;
+      required?: boolean;
+      /** 可选的取值格式约束：`github-url` 校验 GitHub 仓库地址，`regex` 校验正则可编译。 */
+      format?: 'github-url' | 'regex';
+    }
+  | {
+      kind: 'number';
+      key: string;
+      label: string;
+      description?: string;
+      placeholder?: string;
+      defaultValue?: string;
+      required?: boolean;
+      min?: number;
+      max?: number;
+    }
+  | {
+      kind: 'select';
+      key: string;
+      label: string;
+      description?: string;
+      defaultValue?: string;
+      required?: boolean;
+      options: PlatformInstallParamOption[];
+    }
+  | {
+      kind: 'boolean';
+      key: string;
+      label: string;
+      description?: string;
+      defaultValue?: boolean;
+    }
+  | {
+      kind: 'hint';
+      text: string;
+      level?: 'info' | 'warning';
+    };
+
 /** 可被渲染层安全消费的平台静态元数据，不包含安装实现。 */
 export interface BotPlatformMetadata {
   id: string;
@@ -15,6 +73,8 @@ export interface BotPlatformMetadata {
   supportedPlatforms: Array<'win32' | 'linux' | 'darwin'>;
   supportedArch: Array<'x64' | 'arm64'>;
   latestVersion?: string;
+  /** 平台声明的自定义安装参数与提示；安装向导在选择该平台后按定义渲染。 */
+  installParams: readonly PlatformInstallParam[];
 }
 
 /** 平台可用性及所有前置条件的完整检查结果。 */
@@ -35,6 +95,8 @@ export interface StartCommand {
 /**
  * 安装和更新流程共用的执行上下文。
  * `workDir` 用于临时产物，`targetDir` 是最终安装根目录；`mirrors` 供安装器顺序轮询，调用方可通过 `signal` 取消流程。
+ * `params` 是用户在安装向导中为该平台填写的自定义安装参数（键值均为字符串，
+ * 布尔值序列化为 `'true'`/`'false'`）；是否消费以及如何消费由平台安装器自行决定。
  */
 export interface InstallContext {
   instanceId: string;
@@ -43,13 +105,21 @@ export interface InstallContext {
   targetDir: string;
   mirrors: readonly MirrorSource[];
   signal?: AbortSignal;
+  /** 用户填写的平台自定义安装参数；未填写任何参数时为空对象。 */
+  params?: Record<string, string>;
 }
 
 /** 安装或更新成功后的可持久化结果。 */
 export interface InstallResult {
   version: string;
   installPath: string;
+  /**
+   * 安装器明确要求持久化到实例数据的元数据；启动器原样复制到
+   * `InstalledPlatform.metadata`，不做任何增删改或注入。
+   */
   metadata?: Record<string, string>;
+  /** 仅安装期使用的数据（如命中的资产名、校验方式等）；安装步骤结束即丢弃，不落盘。 */
+  details?: Record<string, string>;
 }
 
 /** 平台安装阶段的能力契约。 */
@@ -92,7 +162,11 @@ export interface PlatformRuntime {
 /** 一个完整平台实现必须同时提供元数据、可用性、安装、配置、更新和运行能力。 */
 export interface BotPlatform
   extends BotPlatformMetadata, PlatformInstaller, PlatformConfig, PlatformUpdater, PlatformRuntime {
-  /** GitHub 仓库的 `owner/repo` 字符串，供版本列表查询与更新复用。 */
-  readonly repository: string;
+  /**
+   * 平台的默认实例元数据（`github`、`assetPattern`、`platformName` 等键）：既是缺少
+   * 元数据的旧实例在迁移回填时的默认值，也是安装器未收到自定义安装参数时的默认安装来源。
+   * 由各平台自行声明，启动器只在迁移回填时读取；安装流程中的元数据始终由安装器显式返回。
+   */
+  readonly defaultMetadata: Record<string, string>;
   isAvailable(): Promise<PlatformAvailability>;
 }

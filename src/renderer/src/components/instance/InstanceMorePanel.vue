@@ -415,6 +415,8 @@ async function save(): Promise<void> {
           id: platformId.value,
           installDir: platformDir.value,
           version: platformChanged ? null : (currentPlatform?.version ?? null),
+          // 「修改实例信息」不解析平台元数据：改种类时置空，仅改路径时保留原元数据。
+          metadata: platformChanged ? null : (currentPlatform?.metadata ?? null),
         }
       : null;
     await instancesStore.update(props.instance.id, {

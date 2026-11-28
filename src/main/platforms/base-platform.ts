@@ -4,19 +4,55 @@ import type {
   InstallResult,
   PlatformAvailability,
   PlatformConfigureInput,
+  PlatformInstallParam,
   StartCommand,
 } from '../../shared/domain/bot-platform';
 import { MofoxError } from '../../shared/domain/error';
+import { githubRepoFromUrl } from '../utils/git/github';
 
 // 所有机器人平台的基础契约：集中提供宿主兼容性判断和未实现能力的统一错误语义。
 export abstract class BaseBotPlatform implements BotPlatform {
   abstract readonly id: string;
   abstract readonly name: string;
   abstract readonly description: string;
-  /** GitHub 仓库的 `owner/repo` 字符串，供版本列表查询与更新复用。 */
-  abstract readonly repository: string;
   abstract readonly supportedPlatforms: Array<'win32' | 'linux' | 'darwin'>;
   abstract readonly supportedArch: Array<'x64' | 'arm64'>;
+
+  /** 平台声明的自定义安装参数；无参数的平台默认为空，子类可覆写。 */
+  readonly installParams: readonly PlatformInstallParam[] = [];
+
+  /** 平台的默认实例元数据；子类必须声明（见 {@link BotPlatform.defaultMetadata}）。 */
+  abstract readonly defaultMetadata: Record<string, string>;
+
+  /**
+   * 解析本次安装的实际来源：自定义安装参数（`github`/`assetPattern`）优先，
+   * 缺省时回退到平台的默认元数据。
+   *
+   * 两个内置平台的上游仓库均已归档，用户可通过参数改用可用的 fork 仓库或自定
+   * 资产名正则；解析结果同时决定元数据写入内容，保证更新流程能按同一来源复用。
+   *
+   * @param context - 安装上下文；`params` 为用户在向导中填写的自定义参数。
+   * @param officialUrl - 平台默认元数据中的 GitHub 仓库地址。
+   * @param officialPattern - 平台默认元数据中的资产名正则。
+   * @returns 归一化后的仓库地址、`owner/repo` 与资产正则。
+   * @throws {MofoxError} 自定义仓库地址无效或正则不可编译时抛出 `INVALID_ARGUMENT`。
+   */
+  protected resolveInstallSource(
+    context: InstallContext,
+    officialUrl: string,
+    officialPattern: string,
+  ): { githubUrl: string; repository: string; assetPattern: string } {
+    const params = context.params ?? {};
+    const githubUrl = params['github']?.trim() || officialUrl;
+    const assetPattern = params['assetPattern']?.trim() || officialPattern;
+    const repository = githubRepoFromUrl(githubUrl);
+    try {
+      new RegExp(assetPattern);
+    } catch {
+      throw new MofoxError('INVALID_ARGUMENT', `发行资产名正则无效: ${assetPattern}`);
+    }
+    return { githubUrl, repository, assetPattern };
+  }
 
   readonly latestVersion: string;
 

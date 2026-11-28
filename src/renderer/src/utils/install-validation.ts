@@ -3,6 +3,8 @@
  * 每个函数返回空字符串表示合法，否则返回面向用户的错误提示。
  */
 
+import type { PlatformInstallParam } from '@shared/domain/bot-platform';
+
 /** 实例名称：1-32 字符，仅允许字母、数字、中文、空格与常见安全符号。 */
 export function validateInstanceName(value: string): string {
   const trimmed = value.trim();
@@ -63,6 +65,54 @@ export function validateWebuiKey(value: string): string {
 export function validateTargetDir(value: string): string {
   if (!value.trim()) return '安装目录不能为空';
   return '';
+}
+
+/**
+ * 平台自定义安装参数：按参数声明的种类校验单个取值。
+ *
+ * 规则与主进程 `validatePlatformInstallParams` 一致：必填项非空、数字可解析且在
+ * 声明范围内、下拉取值必须在选项内、布尔值必须是 `'true'`/`'false'`。
+ *
+ * @param def - 平台声明的参数定义；`hint` 不是输入项，恒返回合法。
+ * @param value - 用户填写的参数值（字符串键值对）。
+ * @returns 空字符串表示合法，否则返回面向用户的错误提示。
+ */
+export function validatePlatformParamValue(
+  def: PlatformInstallParam,
+  value: string | undefined,
+): string {
+  if (def.kind === 'hint') return '';
+  const raw = (value ?? '').trim();
+  if (def.kind === 'text') {
+    if (def.required && !raw) return `${def.label}不能为空`;
+    if (raw && def.format === 'github-url') {
+      return /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(\/.*)?$/i.test(raw)
+        ? ''
+        : `${def.label}必须是 https://github.com/owner/repo 形式`;
+    }
+    if (raw && def.format === 'regex') {
+      try {
+        new RegExp(raw);
+        return '';
+      } catch {
+        return `${def.label}不是有效的正则表达式`;
+      }
+    }
+    return '';
+  }
+  if (def.kind === 'number') {
+    if (!raw) return def.required ? `${def.label}不能为空` : '';
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return `${def.label}必须是数字`;
+    if (def.min !== undefined && parsed < def.min) return `${def.label}不能小于 ${def.min}`;
+    if (def.max !== undefined && parsed > def.max) return `${def.label}不能大于 ${def.max}`;
+    return '';
+  }
+  if (def.kind === 'select') {
+    if (!raw) return def.required ? `${def.label}不能为空` : '';
+    return def.options.some((option) => option.value === raw) ? '' : `${def.label}的取值无效`;
+  }
+  return raw && raw !== 'true' && raw !== 'false' ? `${def.label}必须是 true 或 false` : '';
 }
 
 /** 评估 WebUI 密钥强度，供密码强度指示器展示。 */

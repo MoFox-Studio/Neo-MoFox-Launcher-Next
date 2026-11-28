@@ -5,6 +5,7 @@ import { dirname } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InstallProgressEvent, InstallRequest } from '../../../src/shared/domain/install';
 import type { MirrorSource } from '../../../src/shared/domain/mirror';
+import type { PlatformInstallParam } from '../../../src/shared/domain/bot-platform';
 import type { InstallTaskContext } from '../../../src/main/utils/install-tasks';
 import { PlatformRegistry } from '../../../src/main/platforms/registry';
 import { InstallTaskService } from '../../../src/main/services/install-task-service';
@@ -26,6 +27,7 @@ const platformStub = {
   supportedPlatforms: ['win32'] as Array<'win32' | 'linux' | 'darwin'>,
   supportedArch: ['x64'] as Array<'x64' | 'arm64'>,
   latestVersion: '2.0.0',
+  installParams: [] as readonly PlatformInstallParam[],
   install: vi.fn(),
   configure: vi.fn(),
   update: vi.fn(),
@@ -114,6 +116,78 @@ describe('InstallTaskService', () => {
     expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'done' }));
   });
 
+  it('passes the platform-declared install metadata through to repository.create', async () => {
+    const root = await createTempRoot();
+    const target = join(root, 'installed');
+    const create = vi.fn();
+    const executors = {
+      'install-mofox': async (ctx: InstallTaskContext) => {
+        await mkdir(join(ctx.stageDir, 'mofox'), { recursive: true });
+      },
+      // 平台安装器显式指定实例元数据；启动器只原样复制，不代写任何键。
+      'install-platform': async (ctx: InstallTaskContext) => {
+        await mkdir(join(ctx.stageDir, 'platform'), { recursive: true });
+        return {
+          version: '2.0.0',
+          metadata: { github: 'https://github.com/fork/test', assetPattern: '^t.*zip$' },
+          details: { assetName: 'test-2.0.0.zip' },
+        };
+      },
+      configure: async () => undefined,
+    };
+    const service = new InstallTaskService(
+      registry(),
+      { repository: { create }, mirrors: mirrorsProvider, executors },
+      { progress: vi.fn() },
+    );
+
+    const taskId = await service.start(request(target, { installWebui: false }));
+    await service.wait(taskId);
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        platform: expect.objectContaining({
+          id: 'test',
+          metadata: { github: 'https://github.com/fork/test', assetPattern: '^t.*zip$' },
+        }),
+      }),
+    );
+  });
+
+  it('rejects invalid platform install params before creating the task', async () => {
+    const root = await createTempRoot();
+    const paramPlatform = {
+      ...platformStub,
+      installParams: [
+        { kind: 'text' as const, key: 'github', label: 'GitHub 仓库地址', format: 'github-url' as const },
+        { kind: 'text' as const, key: 'assetPattern', label: '发行资产名正则', format: 'regex' as const },
+      ],
+    };
+    const create = vi.fn();
+    const service = new InstallTaskService(
+      new PlatformRegistry([{ ...paramPlatform } as never]),
+      { repository: { create }, mirrors: mirrorsProvider, executors: {} },
+      { progress: vi.fn() },
+    );
+
+    // 非法 GitHub 地址在任务创建前被拒绝。
+    await expect(
+      service.start(request(root, { platformParams: { github: 'https://example.com/a/b' } })),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    // 不可编译的正则在任务创建前被拒绝。
+    await expect(
+      service.start(request(root, { platformParams: { assetPattern: '^[' } })),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    // 合法值可通过校验，任务正常创建。
+    const id = await service.start(
+      request(root, { platformParams: { github: 'https://github.com/a/b' } }),
+    );
+    expect(service.getInstallTask(id).request.platformParams).toEqual({
+      github: 'https://github.com/a/b',
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('rejects simultaneous retries', async () => {
     const root = await createTempRoot();
     const install = vi.fn(async () => {
@@ -172,7 +246,12 @@ describe('InstallTaskService', () => {
         id: taskId,
         name: 'Test',
         mofoxInstallDir: join(instanceDir, 'mofox'),
-        platform: { id: 'test', installDir: join(instanceDir, 'platform'), version: '2.0.0' },
+        platform: {
+          id: 'test',
+          installDir: join(instanceDir, 'platform'),
+          version: '2.0.0',
+          metadata: null,
+        },
       }),
     );
     expect(progress).toHaveBeenLastCalledWith(
@@ -460,6 +539,7 @@ function request(targetDir: string, overrides: Partial<InstallRequest> = {}): In
     installWebui: true,
     webuiApiKey: 'abcdefgh',
     webuiHttpPort: 8000,
+    platformParams: {},
     targetDir,
     ...overrides,
   };

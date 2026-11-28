@@ -4,6 +4,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InstanceRepository } from '../../../src/main/services/instance-repository';
 import { INSTANCES_VERSION } from '../../../src/shared/domain/instance';
 import { upgradeInstancePathsToV2 } from '../../../src/main/utils/instance-migrations';
+import { NapCatPlatform } from '../../../src/main/platforms/napcat/runtime';
+import { SnowLumaPlatform } from '../../../src/main/platforms/snowluma/runtime';
+
+// 内置平台的默认实例元数据；仓库加载路径会为缺少元数据的旧实例回填。
+const NAPCAT_DEFAULT_METADATA = new NapCatPlatform().defaultMetadata;
+const SNOWLUMA_DEFAULT_METADATA = new SnowLumaPlatform().defaultMetadata;
 
 /**
  * v1 到当前实例仓库结构的迁移端到端测试。
@@ -39,6 +45,7 @@ describe('upgradeInstancePathsToV2', () => {
       id: 'napcat',
       installDir: 'D:\\Bots\\napcat',
       version: null,
+      metadata: null,
     });
   });
 
@@ -51,6 +58,7 @@ describe('upgradeInstancePathsToV2', () => {
       id: 'snowluma',
       installDir: '/home/u/bots/snowluma',
       version: null,
+      metadata: null,
     });
   });
 
@@ -64,19 +72,20 @@ describe('upgradeInstancePathsToV2', () => {
       id: 'napcat',
       installDir: '/explicit/napcat',
       version: null,
+      metadata: null,
     });
   });
 
   it('returns an all-null platform when platformId is missing', () => {
     const result = upgradeInstancePathsToV2({ installPath: '/bots/mofox' });
     expect(result.mofoxInstallDir).toBe('/bots/mofox');
-    expect(result.platform).toEqual({ id: null, installDir: null, version: null });
+    expect(result.platform).toEqual({ id: null, installDir: null, version: null, metadata: null });
   });
 
   it('returns an all-null platform when both installPath and mofoxInstallDir are missing', () => {
     const result = upgradeInstancePathsToV2({});
     expect(result.mofoxInstallDir).toBe('');
-    expect(result.platform).toEqual({ id: null, installDir: null, version: null });
+    expect(result.platform).toEqual({ id: null, installDir: null, version: null, metadata: null });
   });
 });
 
@@ -108,12 +117,18 @@ describe('InstanceRepository legacy migration', () => {
     const loaded = await repository.list();
 
     // 当前结构：installPath → mofoxInstallDir；platformId + 兄弟目录 → 平铺 platform。
+    // v10 起平台元数据随加载回填内置平台默认值。
     expect(loaded).toHaveLength(1);
     expect(loaded[0]).toEqual(
       expect.objectContaining({
         id: 'bot-1',
         mofoxInstallDir: 'D:\\Bots\\mofox-1',
-        platform: { id: 'napcat', installDir: 'D:\\Bots\\napcat', version: null },
+        platform: {
+          id: 'napcat',
+          installDir: 'D:\\Bots\\napcat',
+          version: null,
+          metadata: NAPCAT_DEFAULT_METADATA,
+        },
       }),
     );
     // 已废弃的 v1 字段不应出现在内存对象中。
@@ -127,7 +142,12 @@ describe('InstanceRepository legacy migration', () => {
       expect.objectContaining({
         id: 'bot-1',
         mofoxInstallDir: 'D:\\Bots\\mofox-1',
-        platform: { id: 'napcat', installDir: 'D:\\Bots\\napcat', version: null },
+        platform: {
+          id: 'napcat',
+          installDir: 'D:\\Bots\\napcat',
+          version: null,
+          metadata: NAPCAT_DEFAULT_METADATA,
+        },
       }),
     );
     expect(persisted.instances[0].installPath).toBeUndefined();
@@ -157,11 +177,17 @@ describe('InstanceRepository legacy migration', () => {
 
     const loaded = await repository.list();
     const byId = Object.fromEntries(loaded.map((i) => [i.id, i]));
-    expect(byId.a.platform).toEqual({ id: 'napcat', installDir: '/bots/a/napcat', version: null });
+    expect(byId.a.platform).toEqual({
+      id: 'napcat',
+      installDir: '/bots/a/napcat',
+      version: null,
+      metadata: NAPCAT_DEFAULT_METADATA,
+    });
     expect(byId.b.platform).toEqual({
       id: 'snowluma',
       installDir: '/bots/b/snowluma',
       version: null,
+      metadata: SNOWLUMA_DEFAULT_METADATA,
     });
   });
 
@@ -176,7 +202,12 @@ describe('InstanceRepository legacy migration', () => {
           name: 'Bot 1',
           mofoxInstallDir: '/bots/mofox',
           venvDir: '/bots/mofox/.venv',
-          platform: { id: 'napcat', installDir: '/bots/napcat', version: '1.0.0' },
+          platform: {
+            id: 'napcat',
+            installDir: '/bots/napcat',
+            version: '1.0.0',
+            metadata: NAPCAT_DEFAULT_METADATA,
+          },
           status: 'stopped',
           createdAt: 123,
           lastStartedAt: null,
@@ -215,7 +246,12 @@ describe('InstanceRepository legacy migration', () => {
     // 第一次读取触发升级并回写当前结构。
     const repository = new InstanceRepository(directory, vi.fn());
     const first = await repository.list();
-    expect(first[0].platform).toEqual({ id: 'napcat', installDir: '/bots/napcat', version: null });
+    expect(first[0].platform).toEqual({
+      id: 'napcat',
+      installDir: '/bots/napcat',
+      version: null,
+      metadata: NAPCAT_DEFAULT_METADATA,
+    });
 
     // 第二次读取（新仓库实例）不应再次改动文件，字段保持稳定。
     const reloaded = new InstanceRepository(directory, vi.fn());

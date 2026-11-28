@@ -95,7 +95,7 @@ describe('ManualImportService', () => {
           ...DEFAULT_INSTANCE,
           ...input,
           id: `mofox-${instances.length + 1}`,
-          platform: input.platform ?? { id: null, installDir: null, version: null },
+          platform: input.platform ?? { id: null, installDir: null, version: null, metadata: null },
           createdAt: Date.now(),
         };
         instances.push(instance);
@@ -119,7 +119,7 @@ describe('ManualImportService', () => {
       expect.objectContaining({
         name: '已有实例',
         mofoxInstallDir: resolve(mofoxDirectory),
-        platform: { id: 'napcat', installDir: resolve(platformDirectory), version: null },
+        platform: { id: 'napcat', installDir: resolve(platformDirectory), version: null, metadata: null },
       }),
     );
   });
@@ -168,7 +168,7 @@ describe('ManualImportService', () => {
           name: '已有实例',
           mofoxInstallDir: resolve(mofoxDirectory),
           venvDir: `${resolve(mofoxDirectory)}/.venv`,
-          platform: { id: null, installDir: null, version: null },
+          platform: { id: null, installDir: null, version: null, metadata: null },
           status: 'stopped' as const,
           createdAt: 1,
           lastStartedAt: null,

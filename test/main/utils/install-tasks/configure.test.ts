@@ -95,6 +95,7 @@ function sampleRequest(overrides: Partial<InstallRequest> = {}): InstallRequest 
     installWebui: true,
     webuiApiKey: 'abcdefgh',
     webuiHttpPort: 8000,
+    platformParams: {},
     targetDir: '/tmp/target',
     ...overrides,
   };

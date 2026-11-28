@@ -6,19 +6,55 @@ import type {
   InstallContext,
   InstallResult,
   PlatformConfigureInput,
+  PlatformInstallParam,
 } from '../../../shared/domain/bot-platform';
 import { MofoxError } from '../../../shared/domain/error';
-import { hasFiles, installGithubRelease } from '../../utils/git/github';
+import { findReleaseAssets, hasFiles, installGithubRelease } from '../../utils/git/github';
 import { writeOnebotAdapterConfig } from '../onebot-adapter';
+
+// NapCat 平台适配器：按声明的资产正则选取 Windows Release 资产，并解析当前及旧版目录中的启动入口。
+
+/** NapCat 官方 Windows Shell 包的资产名正则；与默认元数据中的 `assetPattern` 保持一致。 */
+const RELEASE_ASSET_PATTERN = '^NapCat\\.Shell\\.Windows\\.Node\\.zip$';
+
+/** NapCat 官方仓库地址；上游已归档，用户可通过安装参数改用 fork。 */
+const OFFICIAL_GITHUB_URL = 'https://github.com/NapNeko/NapCatQQ';
 
 // NapCat 平台适配器：固定 Windows Release 资产，并解析当前及旧版目录中的启动入口。
 export class NapCatPlatform extends BaseBotPlatform {
   readonly id = 'napcat';
   readonly name = 'NapCat';
   readonly description = '基于 NapCatQQ 的 OneBot 11 接入，仅支持 Windows，不推荐使用。';
-  readonly repository = 'NapNeko/NapCatQQ';
   readonly supportedPlatforms = ['win32'] as Array<'win32'>;
   readonly supportedArch = ['x64'] as Array<'x64'>;
+  readonly installParams: PlatformInstallParam[] = [
+    {
+      kind: 'hint',
+      level: 'warning',
+      text: 'NapCat 仅支持 Windows x64，且官方仓库已归档。可在下方填入可用的 fork 仓库地址与资产名正则。',
+    },
+    {
+      kind: 'text',
+      key: 'github',
+      label: 'GitHub 仓库地址',
+      placeholder: OFFICIAL_GITHUB_URL,
+      format: 'github-url',
+      description: '留空使用内置默认仓库；官方仓库已归档时可填入仍可下载的 fork 地址。',
+    },
+    {
+      kind: 'text',
+      key: 'assetPattern',
+      label: '发行资产名正则',
+      placeholder: RELEASE_ASSET_PATTERN,
+      format: 'regex',
+      description: '按资产文件名匹配下载包；留空使用内置正则。',
+    },
+  ];
+  readonly defaultMetadata: Record<string, string> = {
+    github: OFFICIAL_GITHUB_URL,
+    assetPattern: RELEASE_ASSET_PATTERN,
+    platformName: 'NapCat',
+  };
 
   /** 构造 NapCat 平台实例并固定版本号。 */
   constructor() {
@@ -28,18 +64,31 @@ export class NapCatPlatform extends BaseBotPlatform {
   /**
    * 通过 GitHub Release 安装 NapCat Windows Shell 包。
    *
+   * 仓库地址与资产正则可由用户安装参数覆盖（官方仓库已归档），缺省时使用默认元数据；
+   * 安装器显式决定写入实例数据的元数据，并记录本次实际使用的来源，供后续更新复用。
+   *
    * @param context - 安装上下文。
-   * @returns 包含版本号与安装路径的安装结果。
+   * @returns 包含版本号、安装路径、实例元数据与安装期数据的安装结果。
    */
   override async install(context: InstallContext): Promise<InstallResult> {
-    // 官方 Windows Shell 包的固定文件名同时充当资产选择与安装内容约束。
-    return installGithubRelease(
+    const { githubUrl, repository, assetPattern } = this.resolveInstallSource(
+      context,
+      OFFICIAL_GITHUB_URL,
+      RELEASE_ASSET_PATTERN,
+    );
+    const result = await installGithubRelease(
       context,
       context.mirrors,
-      'NapNeko/NapCatQQ',
-      (release) => release.assets.find((asset) => asset.name === 'NapCat.Shell.Windows.Node.zip'),
+      repository,
+      (release) => findReleaseAssets(release.assets, assetPattern)[0],
       (root) => hasFiles(root, ['node.exe', 'index.js', 'napcat.bat', 'napcat']),
     );
+    // 安装器显式决定持久化到实例数据的元数据；启动器只原样复制，不代写。
+    return {
+      ...result,
+      metadata: { github: githubUrl, assetPattern, platformName: this.name },
+      details: { ...result.details, assetPattern },
+    };
   }
 
   /**

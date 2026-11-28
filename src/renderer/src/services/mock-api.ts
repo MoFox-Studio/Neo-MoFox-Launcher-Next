@@ -82,7 +82,7 @@ const instances: Instance[] = [
     name: '墨狐 · 主号',
     mofoxInstallDir: 'D:\\MoFox\\aurora',
     venvDir: 'D:\\MoFox\\aurora\\.venv',
-    platform: { id: 'napcat', installDir: 'D:\\MoFox\\aurora\\napcat', version: '4.2.19' },
+    platform: { id: 'napcat', installDir: 'D:\\MoFox\\aurora\\napcat', version: '4.2.19', metadata: null },
     status: 'running',
     createdAt: Date.now() - 86_400_000 * 42,
     lastStartedAt: Date.now() - 3_600_000 * 5,
@@ -94,7 +94,7 @@ const instances: Instance[] = [
     name: '开发测试机',
     mofoxInstallDir: 'D:\\MoFox\\dev',
     venvDir: 'D:\\MoFox\\dev\\.venv',
-    platform: { id: 'snowluma', installDir: 'D:\\MoFox\\dev\\snowluma', version: '1.3.0' },
+    platform: { id: 'snowluma', installDir: 'D:\\MoFox\\dev\\snowluma', version: '1.3.0', metadata: null },
     status: 'stopped',
     createdAt: Date.now() - 86_400_000 * 9,
     lastStartedAt: null,
@@ -106,7 +106,7 @@ const instances: Instance[] = [
     name: '群管理助手',
     mofoxInstallDir: 'E:\\Bots\\guard',
     venvDir: 'E:\\Bots\\guard\\.venv',
-    platform: { id: 'napcat', installDir: 'E:\\Bots\\guard\\napcat', version: '4.2.0' },
+    platform: { id: 'napcat', installDir: 'E:\\Bots\\guard\\napcat', version: '4.2.0', metadata: null },
     status: 'error',
     createdAt: Date.now() - 86_400_000 * 120,
     lastStartedAt: Date.now() - 86_400_000 * 2,
@@ -430,11 +430,12 @@ export const mockApi: MofoxApi = {
     if (patch.platform !== undefined) {
       ins.platform =
         patch.platform === null
-          ? { id: null, installDir: null, version: null }
+          ? { id: null, installDir: null, version: null, metadata: null }
           : {
               id: patch.platform.id ?? null,
               installDir: patch.platform.installDir ?? null,
               version: patch.platform.version ?? null,
+              metadata: patch.platform.metadata ?? null,
             };
     }
     if (patch.autoStart !== undefined) ins.autoStart = patch.autoStart;
@@ -580,8 +581,9 @@ export const mockApi: MofoxApi = {
               id: request.platformId,
               installDir: `${request.targetDir}/${instanceId}/platform`,
               version: null,
+              metadata: null,
             }
-          : { id: null, installDir: null, version: null },
+          : { id: null, installDir: null, version: null, metadata: null },
         status: 'stopped',
         createdAt: Date.now(),
         lastStartedAt: null,
@@ -639,8 +641,8 @@ export const mockApi: MofoxApi = {
       venvDir: request.venvDir || `${request.mofoxInstallDir}/.venv`,
       platform:
         request.platformId && request.platformDir
-          ? { id: request.platformId, installDir: request.platformDir, version: null }
-          : { id: null, installDir: null, version: null },
+          ? { id: request.platformId, installDir: request.platformDir, version: null, metadata: null }
+          : { id: null, installDir: null, version: null, metadata: null },
       status: 'stopped',
       createdAt: Date.now(),
       lastStartedAt: null,
@@ -697,6 +699,7 @@ export const mockApi: MofoxApi = {
         supportedPlatforms: ['win32'],
         supportedArch: ['x64'],
         latestVersion: '4.2.19',
+        installParams: [],
       },
       {
         id: 'snowluma',
@@ -705,6 +708,7 @@ export const mockApi: MofoxApi = {
         supportedPlatforms: ['win32', 'linux', 'darwin'],
         supportedArch: ['x64', 'arm64'],
         latestVersion: '1.9.2',
+        installParams: [],
       },
     ];
   },

@@ -36,6 +36,11 @@ export interface InstallRequest {
   webuiApiKey: string;
   /** WebUI HTTP 路由监听端口，写入 `core.toml` 的 `http_router.http_router_port`。 */
   webuiHttpPort: number;
+  /**
+   * 用户为所选平台填写的自定义安装参数；键值均为字符串（布尔值序列化为
+   * `'true'`/`'false'`）。仅在本安装流程中传给平台安装器使用，不写入实例数据。
+   */
+  platformParams: Record<string, string>;
   /** 实例安装目录绝对路径；安装完成后作为实例根目录。 */
   targetDir: string;
 }

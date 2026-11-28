@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import type { CreateInstanceInput } from '../../shared/domain/instance';
 import type { Instance } from '../../shared/domain/instance';
+import type { PlatformInstallParam } from '../../shared/domain/bot-platform';
 import type {
   InstallProgressEvent,
   InstallRequest,
@@ -14,6 +15,7 @@ import type {
 } from '../../shared/domain/install';
 import type { MirrorSource } from '../../shared/domain/mirror';
 import { MofoxError } from '../../shared/domain/error';
+import { githubRepoFromUrl } from '../utils/git/github';
 import type { PlatformRegistry } from '../platforms/registry';
 import { generateInstanceId } from '../utils/id-generator';
 import { fetchRepositoryFile } from '../utils/git/github';
@@ -57,6 +59,8 @@ interface TaskRecord {
   resumeIndex?: number;
   /** 平台发行版本号；安装平台任务成功后记录，供注册实例回填。 */
   platformVersion?: string;
+  /** 安装器显式指定的实例元数据；安装平台任务成功后记录，注册实例时原样写入。 */
+  platformMetadata: Record<string, string> | null;
   /** 实例仓库已经接受记录后即进入提交态；此后取消不得删除安装目录。 */
   committed: boolean;
   /** 收尾交换开始前记录的原有目录名；用于区分用户旧目录与本任务半成品。 */
@@ -127,6 +131,9 @@ export class InstallTaskService {
   async start(request: InstallRequest): Promise<string> {
     if (this.shuttingDown) throw new MofoxError('CONFLICT', '应用正在关闭');
     validateRequest(request);
+    if (request.platformId) {
+      validatePlatformInstallParams(request.platformParams, this.registry.get(request.platformId).installParams);
+    }
     const task = this.createTask(request);
     this.tasks.set(task.id, task);
     console.info(`[install] 安装任务已开始：${request.instanceName}（${task.id}）`);
@@ -277,6 +284,7 @@ export class InstallTaskService {
       currentStep: 'install-mofox',
       currentIndex: 0,
       lastFraction: 0,
+      platformMetadata: null,
       committed: false,
       finalizeBackups: [],
       finalizePrepared: false,
@@ -465,6 +473,14 @@ export class InstallTaskService {
       'version' in result
     ) {
       task.platformVersion = String((result as { version: string }).version);
+      // 安装器显式指定的元数据原样记录；仅安装期数据进日志，不进入实例数据。
+      const platformResult = result as { metadata?: Record<string, string>; details?: Record<string, string> };
+      task.platformMetadata = platformResult.metadata ? { ...platformResult.metadata } : null;
+      if (platformResult.details) {
+        console.info(
+          `[install] [${task.request.instanceName}] 平台安装期数据: ${JSON.stringify(platformResult.details)}`,
+        );
+      }
     }
   }
 
@@ -560,8 +576,9 @@ export class InstallTaskService {
                 id: platformId,
                 installDir: join(target, 'platform'),
                 version: task.platformVersion ?? null,
+                metadata: task.platformMetadata ? { ...task.platformMetadata } : null,
               }
-            : { id: null, installDir: null, version: null },
+            : { id: null, installDir: null, version: null, metadata: null },
         });
       }
       // 仓库写入是不可逆提交点。先记 committed，再做任何缓存清理。
@@ -728,8 +745,90 @@ function isInstallRequest(value: unknown): value is InstallRequest {
     typeof value.webuiApiKey === 'string' &&
     typeof value.webuiHttpPort === 'number' &&
     Number.isFinite(value.webuiHttpPort) &&
-    typeof value.targetDir === 'string'
+    typeof value.targetDir === 'string' &&
+    isStringRecord(value.platformParams)
   );
+}
+
+/** 判断值是否为键值均为字符串的普通对象。 */
+function isStringRecord(value: unknown): value is Record<string, string> {
+  if (!isRecord(value)) return false;
+  return Object.values(value).every((entry) => typeof entry === 'string');
+}
+
+/**
+ * 校验用户填写的平台自定义安装参数是否符合平台声明。
+ *
+ * 只检查输入项（`hint` 不是输入项）：必填项非空、数字可解析且在范围内、
+ * 下拉取值必须在选项内、布尔值必须是 `'true'`/`'false'`。
+ *
+ * @param params - 用户填写的参数键值对。
+ * @param defs - 平台声明的参数定义。
+ * @throws {MofoxError} 任一参数不符合声明时抛出 `INVALID_ARGUMENT`。
+ */
+function validatePlatformInstallParams(
+  params: Record<string, string>,
+  defs: readonly PlatformInstallParam[],
+): void {
+  for (const def of defs) {
+    if (def.kind === 'hint') continue;
+    const value = (params[def.key] ?? '').trim();
+    if (def.kind === 'text') {
+      if (def.required && !value) {
+        throw new MofoxError('INVALID_ARGUMENT', `安装参数「${def.label}」不能为空`);
+      }
+      if (value && def.format === 'github-url') {
+        // 直接复用仓库地址解析器的校验规则，保持与安装期行为一致。
+        githubRepoFromUrl(value);
+      }
+      if (value && def.format === 'regex') {
+        try {
+          new RegExp(value);
+        } catch {
+          throw new MofoxError(
+            'INVALID_ARGUMENT',
+            `安装参数「${def.label}」不是有效的正则表达式`,
+          );
+        }
+      }
+      continue;
+    }
+    if (def.kind === 'number') {
+      if (!value) {
+        if (def.required) {
+          throw new MofoxError('INVALID_ARGUMENT', `安装参数「${def.label}」不能为空`);
+        }
+        continue;
+      }
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed)) {
+        throw new MofoxError('INVALID_ARGUMENT', `安装参数「${def.label}」必须是数字`);
+      }
+      if (def.min !== undefined && parsed < def.min) {
+        throw new MofoxError('INVALID_ARGUMENT', `安装参数「${def.label}」不能小于 ${def.min}`);
+      }
+      if (def.max !== undefined && parsed > def.max) {
+        throw new MofoxError('INVALID_ARGUMENT', `安装参数「${def.label}」不能大于 ${def.max}`);
+      }
+      continue;
+    }
+    if (def.kind === 'select') {
+      if (!value) {
+        if (def.required) {
+          throw new MofoxError('INVALID_ARGUMENT', `安装参数「${def.label}」不能为空`);
+        }
+        continue;
+      }
+      if (!def.options.some((option) => option.value === value)) {
+        throw new MofoxError('INVALID_ARGUMENT', `安装参数「${def.label}」的取值无效`);
+      }
+      continue;
+    }
+    // boolean：允许留空（视为 false），有值时必须是标准布尔字符串。
+    if (value && value !== 'true' && value !== 'false') {
+      throw new MofoxError('INVALID_ARGUMENT', `安装参数「${def.label}」必须是 true 或 false`);
+    }
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

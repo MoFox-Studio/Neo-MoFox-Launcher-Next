@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { PlatformInstallParam } from '@shared/domain/bot-platform';
 import { useInstallDraftStore } from '@/stores/install-draft';
 
 // 确认摘要步骤：以分组卡片汇总展示用户的所有选择，供开始安装前复核。
@@ -12,6 +13,24 @@ const platformName = computed(() => {
   if (draft.platformId === 'snowluma') return 'SnowLuma';
   return draft.platformId;
 });
+
+/** 已填写且非空的平台安装参数（键值转为展示文本），按参数声明顺序排列。 */
+const platformParamItems = computed(() =>
+  store.platformParamDefs
+    .filter((def) => def.kind !== 'hint')
+    .map((def) => ({ def, value: displayParamValue(def, draft.platformParams[def.key] ?? '') }))
+    .filter((item) => item.value !== '')
+    .map((item) => ({ label: item.def.label, value: item.value })),
+);
+
+/** 把参数原始值转为展示文本：布尔转为「是/否」，下拉转为选项标签。 */
+function displayParamValue(def: PlatformInstallParam, raw: string): string {
+  if (def.kind === 'boolean') return raw === 'true' ? '是' : '否';
+  if (def.kind === 'select') {
+    return def.options.find((option) => option.value === raw)?.label ?? raw;
+  }
+  return raw;
+}
 
 const branchLabel = computed(() =>
   draft.mofoxBranch === 'dev' ? '开发版 (dev)' : '稳定版 (main)',
@@ -68,6 +87,15 @@ const webuiLabel = computed(() => (draft.installWebui ? '是' : '否'));
           <span class="summary-item-label">安装平台</span>
           <span class="summary-item-value">{{ platformName }}</span>
         </div>
+        <template v-if="platformParamItems.length > 0">
+          <div v-for="item in platformParamItems" :key="item.label" class="summary-item">
+            <span class="summary-item-icon">
+              <span class="msr" aria-hidden="true">tune</span>
+            </span>
+            <span class="summary-item-label">{{ item.label }}</span>
+            <span class="summary-item-value">{{ item.value }}</span>
+          </div>
+        </template>
         <div class="summary-item">
           <span class="summary-item-icon"
             ><span class="msr" aria-hidden="true">cloud_sync</span></span

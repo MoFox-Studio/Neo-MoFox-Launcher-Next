@@ -40,6 +40,7 @@ describe('registerInstallIpc', () => {
       installWebui: true,
       webuiApiKey: 'abcdefgh',
       webuiHttpPort: 8000,
+    platformParams: {},
       targetDir: 'D:\\Bots\\Test',
     };
 
