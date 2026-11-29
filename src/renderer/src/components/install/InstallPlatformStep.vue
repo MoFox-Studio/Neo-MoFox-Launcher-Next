@@ -152,9 +152,10 @@ onMounted(async () => {
         </div>
 
         <!-- 平台自定义安装参数：按所选平台声明的定义渲染输入框/下拉/布尔开关/提示框； -->
-        <!-- 切换平台或选择「不安装平台」时以高度过渡平滑展开/收起。 -->
+        <!-- 仅在「无参数」与「有参数」之间平滑展开/收起；切换到另一个带参数的平台时 -->
+        <!-- 原地更新字段（不设 key），避免旧输入框先退出、新输入框再进入的闪烁。 -->
         <Transition name="param-reveal" mode="out-in">
-          <div v-if="installParams.length > 0" :key="draft.platformId" class="param-section">
+          <div v-if="installParams.length > 0" class="param-section">
             <div class="param-section__clip">
               <div class="param-section__body">
                 <h2 class="param-group-title">平台安装参数</h2>
