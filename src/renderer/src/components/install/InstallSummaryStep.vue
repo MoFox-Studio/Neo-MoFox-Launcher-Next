@@ -59,11 +59,6 @@ const webuiLabel = computed(() => (draft.installWebui ? '是' : '否'));
           <span class="summary-item-icon"
             ><span class="msr" aria-hidden="true">smart_toy</span></span
           >
-          <span class="summary-item-label">Bot QQ 号</span>
-          <span class="summary-item-value">{{ draft.botQQ || '-' }}</span>
-        </div>
-        <div class="summary-item">
-          <span class="summary-item-icon"><span class="msr" aria-hidden="true">badge</span></span>
           <span class="summary-item-label">Bot 昵称</span>
           <span class="summary-item-value">{{ draft.botNickname || '-' }}</span>
         </div>
@@ -102,13 +97,6 @@ const webuiLabel = computed(() => (draft.installWebui ? '是' : '否'));
           >
           <span class="summary-item-label">更新通道</span>
           <span class="summary-item-value">{{ branchLabel }}</span>
-        </div>
-        <div class="summary-item">
-          <span class="summary-item-icon"
-            ><span class="msr" aria-hidden="true">settings_ethernet</span></span
-          >
-          <span class="summary-item-label">WS 端口</span>
-          <span class="summary-item-value">{{ draft.wsPort }}</span>
         </div>
       </div>
 

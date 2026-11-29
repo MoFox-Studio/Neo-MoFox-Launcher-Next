@@ -35,6 +35,26 @@ export class SnowLumaPlatform extends BaseBotPlatform {
   readonly supportedArch = ['x64', 'arm64'] as Array<'x64' | 'arm64'>;
   readonly installParams: PlatformInstallParam[] = [
     {
+      kind: 'text',
+      key: 'botQQ',
+      label: 'Bot QQ 号',
+      required: true,
+      format: 'qq-number',
+      description: '5-12 位纯数字，平台按此 QQ 号存放配置；建议使用小号避免封号风险。',
+    },
+    {
+      kind: 'number',
+      key: 'wsPort',
+      label: 'WebSocket 端口',
+      required: true,
+      defaultValue: '8095',
+      min: 1024,
+      max: 65535,
+      // 端口不能与 WebUI HTTP 路由端口相同；冲突规则由安装向导与主进程统一校验。
+      conflictsWith: [{ key: 'webuiHttpPort', label: 'WebUI HTTP 端口', when: 'installWebui' }],
+      description: '1024-65535，平台 WS 客户端将连接到此端口。',
+    },
+    {
       kind: 'hint',
       level: 'info',
       text: 'SnowLuma 支持 Windows / Linux 的 x64 与 arm64 架构；官方仓库已归档，可在下方改用可用的 fork 仓库。',

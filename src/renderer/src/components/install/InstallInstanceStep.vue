@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { useInstallDraftStore } from '@/stores/install-draft';
 
-// 实例信息步骤：实例名称、Bot QQ 号与主人 QQ 号；错误以浮动标签字段下的说明文字提示。
+// 实例信息步骤：实例名称、Bot 昵称与主人 QQ 号；平台相关的 Bot QQ 号、端口等
+// 由所选适配器以自定义安装参数的形式在「网络配置」步骤提供。
 const store = useInstallDraftStore();
 const draft = store.draft;
 </script>
@@ -10,7 +11,7 @@ const draft = store.draft;
   <section class="step">
     <div class="step-header">
       <h1>实例信息</h1>
-      <p>为你的 Bot 实例设置名称与昵称，并填写机器人与主人的 QQ 账号。</p>
+      <p>为你的 Bot 实例设置名称与昵称，并填写具有管理权限的主人 QQ 账号。</p>
     </div>
 
     <form class="config-form" @submit.prevent>
@@ -55,26 +56,6 @@ const draft = store.draft;
       </div>
 
       <div class="form-row two-cols">
-        <div class="form-group">
-          <label class="field" :class="{ 'field--error': store.isInvalid('botQQ') }">
-            <input
-              id="input-bot-qq"
-              v-model="draft.botQQ"
-              class="field__input"
-              type="text"
-              inputmode="numeric"
-              placeholder=" "
-              maxlength="12"
-              @input="store.touch('botQQ')"
-            />
-            <span class="field__label">Bot QQ 号 *</span>
-          </label>
-          <p v-if="store.isInvalid('botQQ')" class="field__support field__support--error">
-            {{ store.fieldErrors.botQQ }}
-          </p>
-          <p v-else class="field__support">5-12 位纯数字，建议使用小号避免封号风险</p>
-        </div>
-
         <div class="form-group">
           <label class="field" :class="{ 'field--error': store.isInvalid('ownerQQ') }">
             <input

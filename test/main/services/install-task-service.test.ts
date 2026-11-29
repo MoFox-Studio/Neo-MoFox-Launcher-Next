@@ -154,6 +154,99 @@ describe('InstallTaskService', () => {
     );
   });
 
+  it('rejects the Bot QQ / WS port only when the selected platform declares them', async () => {
+    const root = await createTempRoot();
+    const networkPlatform = {
+      ...platformStub,
+      installParams: [
+        { kind: 'text' as const, key: 'botQQ', label: 'Bot QQ 号', format: 'qq-number' as const },
+        {
+          kind: 'number' as const,
+          key: 'wsPort',
+          label: 'WebSocket 端口',
+          min: 1024,
+          max: 65535,
+        },
+      ],
+    };
+    const pluginPlatform = {
+      ...platformStub,
+      id: 'plugin',
+      installParams: [{ kind: 'text' as const, key: 'app_id', label: 'AppID' }],
+    };
+    const service = new InstallTaskService(
+      new PlatformRegistry([networkPlatform as never, pluginPlatform as never]),
+      { repository: { create: vi.fn() }, mirrors: mirrorsProvider, executors: {} },
+      { progress: vi.fn() },
+    );
+
+    // 协议端平台声明了 Bot QQ 号与端口：缺失或越界都在任务创建前被拒绝。
+    await expect(
+      service.start(
+        request(root, { platformParams: { botQQ: 'abc', wsPort: '8095' } }),
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(
+      service.start(
+        request(root, {
+          platformId: 'test',
+          platformParams: { botQQ: '12345678901', wsPort: '70000' },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+
+    // 插件型适配器不声明这些参数：空 Bot QQ 号与任意端口都不再被要求。
+    const id = await service.start(
+      request(root, { platformId: 'plugin', botQQ: '', platformParams: { app_id: 'abc' } }),
+    );
+    expect(service.getInstallTask(id).request.platformId).toBe('plugin');
+  });
+
+  it('rejects a platform param that conflicts with a request field only when active', async () => {
+    const root = await createTempRoot();
+    const conflictPlatform = {
+      ...platformStub,
+      installParams: [
+        {
+          kind: 'number' as const,
+          key: 'wsPort',
+          label: 'WebSocket 端口',
+          min: 1024,
+          max: 65535,
+          conflictsWith: [
+            { key: 'webuiHttpPort', label: 'WebUI HTTP 端口', when: 'installWebui' },
+          ],
+        },
+      ],
+    };
+    const service = new InstallTaskService(
+      new PlatformRegistry([conflictPlatform as never]),
+      { repository: { create: vi.fn() }, mirrors: mirrorsProvider, executors: {} },
+      { progress: vi.fn() },
+    );
+
+    // WebUI 启用时，WS 端口与 HTTP 端口相同会被通用冲突规则拒绝。
+    await expect(
+      service.start(
+        request(root, {
+          installWebui: true,
+          webuiHttpPort: 8000,
+          platformParams: { wsPort: '8000' },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+
+    // 禁用 WebUI 时同值不再冲突（when 条件不满足）。
+    const id = await service.start(
+      request(root, {
+        installWebui: false,
+        webuiHttpPort: 8000,
+        platformParams: { wsPort: '8000' },
+      }),
+    );
+    expect(id).toBeTruthy();
+  });
+
   it('rejects invalid platform install params before creating the task', async () => {
     const root = await createTempRoot();
     const paramPlatform = {

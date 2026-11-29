@@ -127,16 +127,12 @@ function sectionReady(id: ConfigSectionId): boolean {
   const errors = draftStore.fieldErrors;
   switch (id) {
     case 'identity':
-      return (
-        errors.instanceName === '' &&
-        errors.botQQ === '' &&
-        errors.botNickname === '' &&
-        errors.ownerQQ === ''
-      );
+      return errors.instanceName === '' && errors.botNickname === '' && errors.ownerQQ === '';
     case 'model':
       return errors.apiKey === '';
     case 'network':
-      return errors.wsPort === '';
+      // 网络区块的端口/账号由平台自定义参数提供，按 `param:<key>` 键参与校验。
+      return Object.entries(errors).every(([key, message]) => !key.startsWith('param:') || message === '');
     case 'components':
       return errors.webuiKey === '' && errors.webuiHttpPort === '';
     case 'location':
@@ -182,7 +178,7 @@ function sectionSummary(id: ConfigSectionId): string {
             : draft.platformId === 'qqbot-adapter'
               ? 'QQ Bot 适配器'
               : draft.platformId || '仅核心';
-      return `${platform} · ${draft.mofoxBranch} · :${draft.wsPort || '—'}`;
+      return `${platform} · ${draft.mofoxBranch}${draft.platformParams['wsPort'] ? ` · :${draft.platformParams['wsPort']}` : ''}`;
     }
     case 'components':
       return draft.installWebui ? `安装 WebUI · :${draft.webuiHttpPort || '—'}` : '仅安装核心组件';
@@ -198,16 +194,18 @@ function firstInvalidSection(): ConfigSectionId {
 function touchConfiguration(): void {
   for (const field of [
     'instanceName',
-    'botQQ',
     'botNickname',
     'ownerQQ',
     'apiKey',
-    'wsPort',
     'webuiKey',
     'webuiHttpPort',
     'targetDir',
   ]) {
     draftStore.touch(field);
+  }
+  // 平台自定义参数按 `param:<key>` 键逐个标记，缺失项才能显示错误提示。
+  for (const def of draftStore.platformParamDefs) {
+    if (def.kind !== 'hint') draftStore.touch(`param:${def.key}`);
   }
 }
 

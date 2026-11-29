@@ -74,6 +74,37 @@ describe('configureInstance', () => {
     const output = await readFile(join(mofoxConfig, 'core.toml'), 'utf8');
     expect(output).not.toContain('\r');
   });
+
+  it('derives Bot QQ and WS port from platform params, falling back to the request fields', async () => {
+    const root = await createTempRoot();
+    const mofoxConfig = join(root, 'mofox', 'config');
+    await mkdir(mofoxConfig, { recursive: true });
+    await writeFile(join(mofoxConfig, 'core.toml'), '[permissions]\nowner_list = []\n');
+    await writeFile(join(mofoxConfig, 'model.toml'), '[[api_providers]]\napi_key = "x"\n');
+
+    const configure = vi.fn();
+    const platform = { configure } as unknown as InstallTaskContext['platform'];
+    const request = sampleRequest({
+      platformParams: { botQQ: '22345678901', wsPort: '9001' },
+    });
+    await configureInstance({ ...createContext(root, request), platform });
+
+    expect(configure).toHaveBeenCalledWith(
+      'Test',
+      join(root, 'platform'),
+      expect.objectContaining({ botQQ: '22345678901', wsPort: 9001 }),
+    );
+
+    // 未声明网络参数时保持请求字段原值（兼容旧请求与插件型适配器）。
+    configure.mockClear();
+    const fallback = sampleRequest({ platformId: 'qqbot-adapter', platformParams: {} });
+    await configureInstance({ ...createContext(root, fallback), platform });
+    expect(configure).toHaveBeenCalledWith(
+      'Test',
+      join(root, 'platform'),
+      expect.objectContaining({ botQQ: '12345678901', wsPort: 8095 }),
+    );
+  });
 });
 
 async function createTempRoot(): Promise<string> {

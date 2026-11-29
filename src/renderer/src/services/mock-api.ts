@@ -699,7 +699,21 @@ export const mockApi: MofoxApi = {
         supportedPlatforms: ['win32'],
         supportedArch: ['x64'],
         latestVersion: '4.2.19',
-        installParams: [],
+        installParams: [
+          { kind: 'text', key: 'botQQ', label: 'Bot QQ 号', required: true, format: 'qq-number' },
+          {
+            kind: 'number',
+            key: 'wsPort',
+            label: 'WebSocket 端口',
+            required: true,
+            defaultValue: '8095',
+            min: 1024,
+            max: 65535,
+            conflictsWith: [
+              { key: 'webuiHttpPort', label: 'WebUI HTTP 端口', when: 'installWebui' },
+            ],
+          },
+        ],
         defaultMetadata: {
           github: 'https://github.com/NapNeko/NapCatQQ',
           assetPattern: '^NapCat\\.Shell\\.Windows\\.Node\\.zip$',
@@ -713,7 +727,21 @@ export const mockApi: MofoxApi = {
         supportedPlatforms: ['win32', 'linux', 'darwin'],
         supportedArch: ['x64', 'arm64'],
         latestVersion: '1.9.2',
-        installParams: [],
+        installParams: [
+          { kind: 'text', key: 'botQQ', label: 'Bot QQ 号', required: true, format: 'qq-number' },
+          {
+            kind: 'number',
+            key: 'wsPort',
+            label: 'WebSocket 端口',
+            required: true,
+            defaultValue: '8095',
+            min: 1024,
+            max: 65535,
+            conflictsWith: [
+              { key: 'webuiHttpPort', label: 'WebUI HTTP 端口', when: 'installWebui' },
+            ],
+          },
+        ],
         defaultMetadata: {
           github: 'https://github.com/SnowLuma/SnowLuma',
           assetPattern: '^SnowLuma-(?!.*-lite).+-(win-x64|linux-x64|linux-arm64)\\.(zip|tar\\.gz)$',

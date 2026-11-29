@@ -24,12 +24,15 @@ export async function configureInstance(ctx: InstallTaskContext): Promise<void> 
   if (ctx.request.platformId) {
     if (!ctx.platform) throw new MofoxError('NOT_FOUND', `未知平台: ${ctx.request.platformId}`);
     ctx.progress('正在配置平台适配器...', 0.7);
+    // Bot QQ 号与 WS 端口可由平台声明为自定义安装参数；参数优先，请求字段作为回退。
+    const params = ctx.request.platformParams;
+    const wsPort = Number.parseInt(params['wsPort'] ?? '', 10);
     await ctx.platform.configure(ctx.request.instanceName, join(ctx.stageDir, 'platform'), {
-      wsPort: ctx.request.wsPort,
-      botQQ: ctx.request.botQQ,
+      wsPort: Number.isFinite(wsPort) ? wsPort : ctx.request.wsPort,
+      botQQ: params['botQQ']?.trim() || ctx.request.botQQ,
       botNickname: ctx.request.botNickname,
       mofoxConfigDir,
-      params: { ...ctx.request.platformParams },
+      params: { ...params },
     });
   }
   ctx.progress('配置完成', 1);

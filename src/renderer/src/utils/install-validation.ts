@@ -45,12 +45,9 @@ export function validateWsPort(value: number): string {
   return '';
 }
 
-/** WebUI HTTP 路由端口：1024-65535 的整数，且不能与 WebSocket 端口相同。 */
-export function validateWebuiHttpPort(value: number, wsPort: number): string {
-  const rangeError = validateWsPort(value);
-  if (rangeError) return rangeError;
-  if (value === wsPort) return 'HTTP 端口不能与 WebSocket 端口相同';
-  return '';
+/** WebUI HTTP 路由端口：1024-65535 的整数；与 WS 端口等冲突由参数的 `conflictsWith` 声明统一校验。 */
+export function validateWebuiHttpPort(value: number): string {
+  return validateWsPort(value);
 }
 
 /** WebUI 密钥：至少 8 位。 */
@@ -90,6 +87,9 @@ export function validatePlatformParamValue(
         ? ''
         : `${def.label}必须是 https://github.com/owner/repo 形式`;
     }
+    if (raw && def.format === 'qq-number') {
+      return /^\d{5,12}$/.test(raw) ? '' : `${def.label}应为 5-12 位纯数字`;
+    }
     if (raw && def.format === 'regex') {
       try {
         new RegExp(raw);
@@ -104,6 +104,7 @@ export function validatePlatformParamValue(
     if (!raw) return def.required ? `${def.label}不能为空` : '';
     const parsed = Number(raw);
     if (!Number.isFinite(parsed)) return `${def.label}必须是数字`;
+    if (!Number.isInteger(parsed)) return `${def.label}必须是整数`;
     if (def.min !== undefined && parsed < def.min) return `${def.label}不能小于 ${def.min}`;
     if (def.max !== undefined && parsed > def.max) return `${def.label}不能大于 ${def.max}`;
     return '';

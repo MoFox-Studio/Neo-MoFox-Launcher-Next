@@ -17,6 +17,30 @@ export interface PlatformInstallParamOption {
   label: string;
 }
 
+/** 参数与另一个参数（或安装请求字段）的冲突关系；两者取值相等即视为冲突。 */
+export interface PlatformParamConflict {
+  /** 冲突目标的键：可以是另一个安装参数的键，也可以是安装请求的字段名（如 `webuiHttpPort`）。 */
+  key: string;
+  /** 面向用户展示的目标名称，用于生成「A 不能与 B 相同」的提示。 */
+  label: string;
+  /**
+   * 可选的前置条件：只在安装请求中该布尔字段为 `true` 时才检查冲突。
+   * 例如 WebUI HTTP 端口只在安装 WebUI 时才有意义，避免禁用功能后误报冲突。
+   */
+  when?: string;
+}
+
+/**
+ * 输入类安装参数共用的冲突声明。
+ *
+ * 参数把「不能与谁取相同值」声明在类型定义里，安装向导与主进程用同一套通用
+ * 规则校验，业务代码无需再硬编码具体字段（如 WS 端口与 WebUI HTTP 端口）。
+ */
+export interface PlatformParamConflictRule {
+  /** 值相等即视为冲突的其他参数或请求字段；缺省表示无冲突关系。 */
+  conflictsWith?: readonly PlatformParamConflict[];
+}
+
 /**
  * 平台声明的单个自定义安装参数；`kind` 决定安装向导渲染的控件形态。
  *
@@ -25,7 +49,7 @@ export interface PlatformInstallParamOption {
  * 不产生参数值。
  */
 export type PlatformInstallParam =
-  | {
+  | ({
       kind: 'text';
       key: string;
       label: string;
@@ -33,10 +57,11 @@ export type PlatformInstallParam =
       placeholder?: string;
       defaultValue?: string;
       required?: boolean;
-      /** 可选的取值格式约束：`github-url` 校验 GitHub 仓库地址，`regex` 校验正则可编译。 */
-      format?: 'github-url' | 'regex';
-    }
-  | {
+      /** 可选的取值格式约束：`github-url` 校验 GitHub 仓库地址，`regex` 校验正则可编译，
+       * `qq-number` 校验 5-12 位纯数字 QQ 号。 */
+      format?: 'github-url' | 'regex' | 'qq-number';
+    } & PlatformParamConflictRule)
+  | ({
       kind: 'number';
       key: string;
       label: string;
@@ -46,8 +71,8 @@ export type PlatformInstallParam =
       required?: boolean;
       min?: number;
       max?: number;
-    }
-  | {
+    } & PlatformParamConflictRule)
+  | ({
       kind: 'select';
       key: string;
       label: string;
@@ -55,14 +80,14 @@ export type PlatformInstallParam =
       defaultValue?: string;
       required?: boolean;
       options: PlatformInstallParamOption[];
-    }
-  | {
+    } & PlatformParamConflictRule)
+  | ({
       kind: 'boolean';
       key: string;
       label: string;
       description?: string;
       defaultValue?: boolean;
-    }
+    } & PlatformParamConflictRule)
   | {
       kind: 'hint';
       text: string;

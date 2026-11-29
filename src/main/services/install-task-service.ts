@@ -15,6 +15,7 @@ import type {
 } from '../../shared/domain/install';
 import type { MirrorSource } from '../../shared/domain/mirror';
 import { MofoxError } from '../../shared/domain/error';
+import { findPlatformParamConflicts } from '../../shared/install-param-conflicts';
 import { githubRepoFromUrl } from '../utils/git/github';
 import type { PlatformRegistry } from '../platforms/registry';
 import { generateInstanceId } from '../utils/id-generator';
@@ -130,9 +131,12 @@ export class InstallTaskService {
    */
   async start(request: InstallRequest): Promise<string> {
     if (this.shuttingDown) throw new MofoxError('CONFLICT', '应用正在关闭');
+    const platformDefs = request.platformId
+      ? this.registry.get(request.platformId).installParams
+      : [];
     validateRequest(request);
     if (request.platformId) {
-      validatePlatformInstallParams(request.platformParams, this.registry.get(request.platformId).installParams);
+      validatePlatformInstallParams(request.platformParams, platformDefs, request);
     }
     const task = this.createTask(request);
     this.tasks.set(task.id, task);
@@ -683,6 +687,10 @@ export class InstallTaskService {
 /**
  * 校验安装请求的字段合法性与目标路径安全性。
  *
+ * 这里只保留与具体适配器无关的检查：实例名、昵称、主人 QQ、API Key、
+ * WebUI HTTP 端口、分支与目标路径。Bot QQ 号、WS 端口等平台相关字段由各平台
+ * 声明为安装参数，格式/范围/冲突全部交给 {@link validatePlatformInstallParams}。
+ *
  * @param request - 待校验的安装请求。
  * @throws {MofoxError} 任一字段非法或目标路径非绝对路径时抛出 `INVALID_ARGUMENT`。
  */
@@ -693,9 +701,6 @@ function validateRequest(request: InstallRequest): void {
   const name = request.instanceName.trim();
   if (!name) throw new MofoxError('INVALID_ARGUMENT', '实例名称不能为空');
   if (name.length > 32) throw new MofoxError('INVALID_ARGUMENT', '实例名称不能超过 32 个字符');
-  if (!/^\d{5,12}$/.test(request.botQQ.trim())) {
-    throw new MofoxError('INVALID_ARGUMENT', 'Bot QQ 号格式错误');
-  }
   if (!request.botNickname.trim()) {
     throw new MofoxError('INVALID_ARGUMENT', 'Bot 昵称不能为空');
   }
@@ -706,14 +711,8 @@ function validateRequest(request: InstallRequest): void {
     throw new MofoxError('INVALID_ARGUMENT', '主人 QQ 号格式错误');
   }
   if (!request.apiKey.trim()) throw new MofoxError('INVALID_ARGUMENT', 'API Key 不能为空');
-  if (request.wsPort < 1024 || request.wsPort > 65535) {
-    throw new MofoxError('INVALID_ARGUMENT', 'WebSocket 端口必须在 1024-65535 之间');
-  }
   if (request.webuiHttpPort < 1024 || request.webuiHttpPort > 65535) {
     throw new MofoxError('INVALID_ARGUMENT', 'WebUI HTTP 端口必须在 1024-65535 之间');
-  }
-  if (request.installWebui && request.webuiHttpPort === request.wsPort) {
-    throw new MofoxError('INVALID_ARGUMENT', 'WebUI HTTP 端口不能与 WebSocket 端口相同');
   }
   if (request.mofoxBranch !== 'main' && request.mofoxBranch !== 'dev') {
     throw new MofoxError('INVALID_ARGUMENT', 'MoFox 分支无效');
@@ -760,15 +759,19 @@ function isStringRecord(value: unknown): value is Record<string, string> {
  * 校验用户填写的平台自定义安装参数是否符合平台声明。
  *
  * 只检查输入项（`hint` 不是输入项）：必填项非空、数字可解析且在范围内、
- * 下拉取值必须在选项内、布尔值必须是 `'true'`/`'false'`。
+ * 下拉取值必须在选项内、布尔值必须是 `'true'`/`'false'`；最后按参数定义中的
+ * `conflictsWith` 统一检查与其他参数或请求字段的取值冲突（如 WS 端口与
+ * WebUI HTTP 端口相同）。
  *
  * @param params - 用户填写的参数键值对。
  * @param defs - 平台声明的参数定义。
- * @throws {MofoxError} 任一参数不符合声明时抛出 `INVALID_ARGUMENT`。
+ * @param request - 安装请求，用于解析非参数的冲突目标。
+ * @throws {MofoxError} 任一参数不符合声明或存在冲突时抛出 `INVALID_ARGUMENT`。
  */
 function validatePlatformInstallParams(
   params: Record<string, string>,
   defs: readonly PlatformInstallParam[],
+  request: InstallRequest,
 ): void {
   for (const def of defs) {
     if (def.kind === 'hint') continue;
@@ -780,6 +783,12 @@ function validatePlatformInstallParams(
       if (value && def.format === 'github-url') {
         // 直接复用仓库地址解析器的校验规则，保持与安装期行为一致。
         githubRepoFromUrl(value);
+      }
+      if (value && def.format === 'qq-number' && !/^\d{5,12}$/.test(value)) {
+        throw new MofoxError(
+          'INVALID_ARGUMENT',
+          `安装参数「${def.label}」应为 5-12 位纯数字`,
+        );
       }
       if (value && def.format === 'regex') {
         try {
@@ -803,6 +812,9 @@ function validatePlatformInstallParams(
       const parsed = Number(value);
       if (!Number.isFinite(parsed)) {
         throw new MofoxError('INVALID_ARGUMENT', `安装参数「${def.label}」必须是数字`);
+      }
+      if (!Number.isInteger(parsed)) {
+        throw new MofoxError('INVALID_ARGUMENT', `安装参数「${def.label}」必须是整数`);
       }
       if (def.min !== undefined && parsed < def.min) {
         throw new MofoxError('INVALID_ARGUMENT', `安装参数「${def.label}」不能小于 ${def.min}`);
@@ -828,6 +840,16 @@ function validatePlatformInstallParams(
     if (value && value !== 'true' && value !== 'false') {
       throw new MofoxError('INVALID_ARGUMENT', `安装参数「${def.label}」必须是 true 或 false`);
     }
+  }
+  for (const hit of findPlatformParamConflicts(
+    defs,
+    params,
+    request as unknown as Record<string, unknown>,
+  )) {
+    throw new MofoxError(
+      'INVALID_ARGUMENT',
+      `安装参数「${hit.label}」不能与「${hit.target.label}」相同`,
+    );
   }
 }
 

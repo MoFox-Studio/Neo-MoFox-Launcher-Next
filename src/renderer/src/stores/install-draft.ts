@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, reactive, ref } from 'vue';
 import type { PlatformInstallParam } from '@shared/domain/bot-platform';
 import type { InstallRequest, InstallTargetCheck } from '@shared/domain/install';
+import { findPlatformParamConflicts } from '@shared/install-param-conflicts';
 import { mofoxApi } from '@/services/mofox-api';
 import {
   validateApiKey,
@@ -12,7 +13,6 @@ import {
   validateTargetDir,
   validateWebuiHttpPort,
   validateWebuiKey,
-  validateWsPort,
 } from '@/utils/install-validation';
 
 /** 安装目标目录所在盘符允许的最小剩余空间（1 GiB），用于在向导中提前拦截空间不足。 */
@@ -54,14 +54,12 @@ export const useInstallDraftStore = defineStore('install-draft', () => {
   const fieldErrors = computed(() => {
     const errors: Record<string, string> = {
       instanceName: validateInstanceName(draft.value.instanceName),
-      botQQ: validateQQNumber(draft.value.botQQ),
       botNickname: validateBotNickname(draft.value.botNickname),
       ownerQQ: validateQQNumber(draft.value.ownerQQ),
       apiKey: validateApiKey(draft.value.apiKey),
-      wsPort: validateWsPort(draft.value.wsPort),
       webuiKey: draft.value.installWebui ? validateWebuiKey(draft.value.webuiApiKey) : '',
       webuiHttpPort: draft.value.installWebui
-        ? validateWebuiHttpPort(draft.value.webuiHttpPort, draft.value.wsPort)
+        ? validateWebuiHttpPort(draft.value.webuiHttpPort)
         : '',
       targetDir: validateTargetDir(draft.value.targetDir),
     };
@@ -72,6 +70,18 @@ export const useInstallDraftStore = defineStore('install-draft', () => {
         def,
         draft.value.platformParams[def.key],
       );
+    }
+    // 参数声明的冲突关系（如 WS 端口与 WebUI HTTP 端口）由通用规则统一校验：
+    // 错误同时挂到声明方与已知的目标字段上，保证两个步骤都能看到提示。
+    for (const hit of findPlatformParamConflicts(
+      platformParamDefs.value,
+      draft.value.platformParams,
+      draft.value as unknown as Record<string, unknown>,
+    )) {
+      const message = `「${hit.label}」不能与「${hit.target.label}」相同`;
+      const sourceKey = `param:${hit.key}`;
+      if (!errors[sourceKey]) errors[sourceKey] = message;
+      if (hit.target.key in errors && !errors[hit.target.key]) errors[hit.target.key] = message;
     }
     return errors;
   });
@@ -106,6 +116,9 @@ export const useInstallDraftStore = defineStore('install-draft', () => {
    *
    * 在选择/切换平台时由平台步骤调用：写入当前平台的参数定义供校验与摘要使用，
    * 已有同名参数值保留（用户回退到本步骤时不丢输入），缺失的键填入声明默认值。
+   * 适配器可把 Bot QQ 号与 WS 端口声明为自定义参数；这里同步一份到请求的
+   * `botQQ`/`wsPort` 字段，保持安装请求契约对不含这些参数的平台（如插件型适配器）
+   * 仍然可用。
    *
    * @param defs - 平台声明的安装参数；「不安装平台」时传空数组。
    */
@@ -117,11 +130,29 @@ export const useInstallDraftStore = defineStore('install-draft', () => {
       next[def.key] = draft.value.platformParams[def.key] ?? defaultParamValue(def);
     }
     draft.value.platformParams = next;
+    syncNetworkMirrors(next);
+  }
+
+  /**
+   * 把平台参数中的 Bot QQ 号与 WS 端口同步到安装请求字段。
+   *
+   * 请求契约仍保留 `botQQ`/`wsPort`（部分服务直接消费），但向导中不再提供
+   * 独立输入框：这两个值由适配器按需声明为自定义参数。未声明的平台保持原值。
+   *
+   * @param params - 当前平台的参数键值对。
+   */
+  function syncNetworkMirrors(params: Record<string, string>): void {
+    if ('botQQ' in params) draft.value.botQQ = params['botQQ'] ?? '';
+    if ('wsPort' in params) {
+      const port = Number.parseInt(params['wsPort'] ?? '', 10);
+      draft.value.wsPort = Number.isFinite(port) ? port : 0;
+    }
   }
 
   /** 更新单个平台安装参数的草稿值。 */
   function setPlatformParam(key: string, value: string): void {
     draft.value.platformParams = { ...draft.value.platformParams, [key]: value };
+    syncNetworkMirrors(draft.value.platformParams);
   }
 
   function set<K extends keyof InstallRequest>(field: K, value: InstallRequest[K]): void {

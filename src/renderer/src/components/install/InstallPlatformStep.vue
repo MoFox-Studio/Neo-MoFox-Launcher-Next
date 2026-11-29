@@ -5,8 +5,9 @@ import type { BotPlatformMetadata, PlatformInstallParam } from '@shared/domain/b
 import type { MofoxBranch } from '@shared/domain/install';
 import { useInstallDraftStore } from '@/stores/install-draft';
 
-// 网络配置步骤：选择平台适配器、MoFox 跟踪分支与 OneBot WebSocket 端口，
-// 并按所选平台声明的定义渲染自定义安装参数（输入框/下拉/开关/提示框）。
+// 网络配置步骤：选择平台适配器与 MoFox 跟踪分支，并按所选平台声明的定义
+// 渲染自定义安装参数（输入框/下拉/开关/提示框）——Bot QQ 号、WS 端口等
+// 网络字段由各适配器自行声明，不再作为全局固定字段。
 const store = useInstallDraftStore();
 const draft = store.draft;
 
@@ -59,12 +60,6 @@ function onBranchChange(event: Event): void {
   store.set('mofoxBranch', (event.target as HTMLSelectElement).value as MofoxBranch);
 }
 
-function onPortInput(event: Event): void {
-  const value = Number.parseInt((event.target as HTMLInputElement).value, 10);
-  store.set('wsPort', Number.isNaN(value) ? 0 : value);
-  store.touch('wsPort');
-}
-
 /** 写入单个文本/数字参数草稿并标记 touched；数值以字符串形式暂存。 */
 function onParamInput(key: string, event: Event): void {
   store.setPlatformParam(key, (event.target as HTMLInputElement).value);
@@ -109,7 +104,7 @@ onMounted(async () => {
   <section class="step">
     <div class="step-header">
       <h1>网络配置</h1>
-      <p>选择平台适配器、MoFox 更新通道以及机器人监听的 WebSocket 端口。</p>
+      <p>选择平台适配器与 MoFox 更新通道；账号、端口等字段由所选平台提供。</p>
     </div>
 
     <form class="config-form" @submit.prevent>
@@ -287,46 +282,26 @@ onMounted(async () => {
         </Transition>
       </div>
 
-      <div class="form-row two-cols">
-        <div class="form-group">
-          <md-outlined-select
-            id="input-branch"
-            class="platform-select"
-            label="更新通道"
-            :value="draft.mofoxBranch"
-            @change="onBranchChange"
-          >
-            <!-- eslint-disable vue/no-deprecated-slot-attribute -->
-            <md-select-option :value="'main' as MofoxBranch">
-              <div slot="headline">稳定版 (main)</div>
-            </md-select-option>
-            <md-select-option :value="'dev' as MofoxBranch">
-              <div slot="headline">开发版 (dev)</div>
-            </md-select-option>
-            <!-- eslint-enable vue/no-deprecated-slot-attribute -->
-          </md-outlined-select>
-          <p class="field__support">选择跟踪的 GitHub 分支</p>
-        </div>
-
-        <div class="form-group">
-          <label class="field" :class="{ 'field--error': store.isInvalid('wsPort') }">
-            <input
-              id="input-ws-port"
-              class="field__input"
-              type="number"
-              :value="draft.wsPort"
-              min="1024"
-              max="65535"
-              placeholder=" "
-              @input="onPortInput"
-            />
-            <span class="field__label">WebSocket 端口 *</span>
-          </label>
-          <p v-if="store.isInvalid('wsPort')" class="field__support field__support--error">
-            {{ store.fieldErrors.wsPort }}
-          </p>
-          <p v-else class="field__support">1024-65535，平台 WS 客户端将连接到此端口</p>
-        </div>
+      <div class="form-group">
+        <md-outlined-select
+          id="input-branch"
+          class="platform-select"
+          label="更新通道"
+          :value="draft.mofoxBranch"
+          @change="onBranchChange"
+        >
+          <!-- eslint-disable vue/no-deprecated-slot-attribute -->
+          <md-select-option :value="'main' as MofoxBranch">
+            <div slot="headline">稳定版 (main)</div>
+          </md-select-option>
+          <md-select-option :value="'dev' as MofoxBranch">
+            <div slot="headline">开发版 (dev)</div>
+          </md-select-option>
+          <!-- eslint-enable vue/no-deprecated-slot-attribute -->
+        </md-outlined-select>
+        <p class="field__support">
+          选择跟踪的 GitHub 分支；Bot QQ 号、端口等由上方所选平台的参数提供
+        </p>
       </div>
     </form>
   </section>
