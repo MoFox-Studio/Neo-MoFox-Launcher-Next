@@ -720,6 +720,28 @@ export const mockApi: MofoxApi = {
           platformName: 'SnowLuma',
         },
       },
+      {
+        id: 'qqbot-adapter',
+        name: 'QQ Bot 适配器',
+        description: 'QQ 官方机器人接入的社区插件 qqbot_adapter，随 MoFox 本体加载，无需协议端，跨平台。',
+        supportedPlatforms: ['win32', 'linux', 'darwin'],
+        supportedArch: ['x64', 'arm64'],
+        latestVersion: '1.7.1',
+        installParams: [
+          {
+            kind: 'hint',
+            level: 'info',
+            text: 'qqbot_adapter 直连 QQ 官方机器人开放平台，需要在 q.qq.com 创建机器人并取得 AppID 与 AppSecret（两者必须属于同一个机器人应用）。',
+          },
+          { kind: 'text', key: 'app_id', label: 'AppID', required: true },
+          { kind: 'text', key: 'app_secret', label: 'AppSecret', required: true },
+        ],
+        defaultMetadata: {
+          github: 'https://github.com/qingfeng66640/qqbot_adapter',
+          assetPattern: '^qqbot_adapter-.+\\.mfp$',
+          platformName: 'QQ Bot 适配器',
+        },
+      },
     ];
   },
 

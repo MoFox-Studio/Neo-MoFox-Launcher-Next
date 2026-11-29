@@ -19,6 +19,7 @@ const githubHelpers = vi.hoisted(() => ({
 vi.mock('../../../src/main/utils/git/github', () => githubHelpers);
 
 import { NapCatPlatform } from '../../../src/main/platforms/napcat/runtime';
+import { QqbotAdapterPlatform } from '../../../src/main/platforms/qqbot-adapter/runtime';
 import { SnowLumaPlatform } from '../../../src/main/platforms/snowluma/runtime';
 
 /**
@@ -79,5 +80,22 @@ describe('平台版本信息查询（getUpdateInfo）', () => {
       }),
     ).rejects.toThrow(/github\.com/);
     expect(githubHelpers.fetchReleases).not.toHaveBeenCalled();
+  });
+
+  it('QQ Bot 适配器从实例元数据记录的仓库地址获取 Release，缺失时回退默认仓库', async () => {
+    const qqbot = new QqbotAdapterPlatform();
+
+    githubHelpers.fetchReleases.mockResolvedValue([{ tag_name: 'v1.7.1' }]);
+    const releases = await qqbot.getUpdateInfo({
+      metadata: { github: 'https://github.com/mirror/qqbot_adapter' },
+      mirrors: [],
+    });
+    expect(githubHelpers.fetchReleases).toHaveBeenCalledWith([], 'mirror/qqbot_adapter');
+    expect(releases).toEqual([{ tag_name: 'v1.7.1' }]);
+
+    await qqbot.getUpdateInfo({ metadata: null, mirrors: [] });
+    expect(githubHelpers.fetchReleases).toHaveBeenLastCalledWith([], 'qingfeng66640/qqbot_adapter');
+    await qqbot.getUpdateInfo({ metadata: {}, mirrors: [] });
+    expect(githubHelpers.fetchReleases).toHaveBeenLastCalledWith([], 'qingfeng66640/qqbot_adapter');
   });
 });

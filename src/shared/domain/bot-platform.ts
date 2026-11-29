@@ -147,6 +147,12 @@ export interface PlatformConfigureInput {
   botNickname: string;
   /** MoFox 的 config 目录绝对路径，供平台写入 OneBot 适配器配置。 */
   mofoxConfigDir: string;
+  /**
+   * 用户在安装向导中为该平台填写的自定义安装参数（键值均为字符串）；
+   * 插件型平台凭据等仅在安装阶段采集的数据经此传给 `configure`。
+   * 是否消费以及如何消费由平台配置器自行决定；缺省为空对象。
+   */
+  params?: Record<string, string>;
 }
 
 /** 安装完成后写入实例专属配置的能力契约。 */
@@ -189,6 +195,15 @@ export interface PlatformRuntime {
 /** 一个完整平台实现必须同时提供元数据、可用性、安装、配置、更新和运行能力。 */
 export interface BotPlatform
   extends BotPlatformMetadata, PlatformInstaller, PlatformConfig, PlatformUpdater, PlatformRuntime {
+  /**
+   * 平台是否以独立子进程运行。
+   *
+   * `true`（NapCat/SnowLuma 等协议端）表示实例启动时需要用 `getStartCommand`
+   * 额外拉起平台进程；`false` 表示插件型适配器（如 qqbot_adapter），随 MoFox
+   * 本体加载，运行服务不再尝试解析平台启动入口，也不会产生"未找到平台启动入口"
+   * 的警告。
+   */
+  readonly runsOwnProcess: boolean;
   /**
    * 平台的默认实例元数据（`github`、`assetPattern`、`platformName` 等键）：既是缺少
    * 元数据的旧实例在迁移回填时的默认值，也是安装器未收到自定义参数时的默认安装来源，

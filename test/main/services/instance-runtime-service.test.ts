@@ -65,7 +65,7 @@ describe('InstanceRuntimeService', () => {
       repository,
       new PlatformRegistry([
         {
-          id: 'test',
+          id: 'test', runsOwnProcess: true,
           getStartCommand: async () => ({ command: 'bot', args: [], cwd: 'D:\\Bot' }),
         } as never,
       ]),
@@ -92,7 +92,7 @@ describe('InstanceRuntimeService', () => {
     const instance = createInstance();
     const repository = createRepository(instance);
     const platform = {
-      id: 'test',
+      id: 'test', runsOwnProcess: true,
       getStartCommand: vi.fn(async () => ({ command: 'bot', args: [], cwd: 'D:\\Bot' })),
     };
     const registry = new PlatformRegistry([platform as never]);
@@ -119,7 +119,7 @@ describe('InstanceRuntimeService', () => {
     const instance = createInstance(mofoxDir);
     const repository = createRepository(instance);
     const platform = {
-      id: 'test',
+      id: 'test', runsOwnProcess: true,
       getStartCommand: vi.fn(async () => ({ command: 'bot', args: [], cwd: 'D:\\Bot' })),
     };
     const spawned: string[] = [];
@@ -153,7 +153,7 @@ describe('InstanceRuntimeService', () => {
     const instance = createInstance(mofoxDir);
     const repository = createRepository(instance);
     const platform = {
-      id: 'test',
+      id: 'test', runsOwnProcess: true,
       getStartCommand: vi.fn(async () => ({ command: 'bot', args: [], cwd: 'D:\\Bot' })),
     };
     const spawned: string[] = [];
@@ -185,7 +185,7 @@ describe('InstanceRuntimeService', () => {
     const instance = createInstance(mofoxDir);
     const repository = createRepository(instance);
     const platform = {
-      id: 'test',
+      id: 'test', runsOwnProcess: true,
       getStartCommand: vi.fn(async () => {
         throw new Error('no platform');
       }),
@@ -241,7 +241,7 @@ describe('InstanceRuntimeService', () => {
     const instance = createInstance();
     const repository = createRepository(instance);
     const platform = {
-      id: 'test',
+      id: 'test', runsOwnProcess: true,
       getStartCommand: vi.fn(async () => ({ command: 'bot', args: [], cwd: 'D:\\Bot' })),
     };
     const pty = createPty();
@@ -269,7 +269,7 @@ describe('InstanceRuntimeService', () => {
     const instance = createInstance();
     const repository = createRepository(instance);
     const platform = {
-      id: 'test',
+      id: 'test', runsOwnProcess: true,
       getStartCommand: vi.fn(async () => ({ command: 'bot', args: [], cwd: 'D:\\Bot' })),
     };
     const pty = createPty();
@@ -300,7 +300,7 @@ describe('InstanceRuntimeService', () => {
     const instance = createInstance();
     const repository = createRepository(instance);
     const platform = {
-      id: 'test',
+      id: 'test', runsOwnProcess: true,
       getStartCommand: vi.fn(async () => ({ command: 'bot', args: [], cwd: 'D:\\Bot' })),
     };
     const helper = new ProcessHelper(
@@ -326,7 +326,7 @@ describe('InstanceRuntimeService', () => {
     const instance = createInstance(mofoxDir);
     const repository = createRepository(instance);
     const platform = {
-      id: 'test',
+      id: 'test', runsOwnProcess: true,
       getStartCommand: vi.fn(async () => ({ command: 'bot', args: [], cwd: 'D:\\Bot' })),
     };
     const spawned: string[] = [];
@@ -357,7 +357,7 @@ describe('InstanceRuntimeService', () => {
     const instance = createInstance(mofoxDir);
     const repository = createRepository(instance);
     const platform = {
-      id: 'test',
+      id: 'test', runsOwnProcess: true,
       getStartCommand: vi.fn(async () => ({ command: 'bot', args: [], cwd: 'D:\\Bot' })),
     };
     const helper = new ProcessHelper(
@@ -386,7 +386,7 @@ describe('InstanceRuntimeService', () => {
     const instance = createInstance();
     const repository = createRepository(instance);
     const platform = {
-      id: 'test',
+      id: 'test', runsOwnProcess: true,
       getStartCommand: vi.fn(async () => ({ command: 'bot', args: [], cwd: 'D:\\Bot' })),
     };
     const helper = new ProcessHelper(
@@ -412,7 +412,7 @@ describe('InstanceRuntimeService', () => {
     const instance = createInstance();
     const repository = createRepository(instance);
     const platform = {
-      id: 'test',
+      id: 'test', runsOwnProcess: true,
       getStartCommand: vi.fn(async () => ({ command: 'bot', args: [], cwd: 'D:\\Bot' })),
     };
     const helper = new ProcessHelper(
@@ -437,7 +437,7 @@ describe('InstanceRuntimeService', () => {
     const instance = createInstance();
     const repository = createRepository(instance);
     const platform = {
-      id: 'test',
+      id: 'test', runsOwnProcess: true,
       getStartCommand: vi.fn(async () => ({ command: 'bot', args: [], cwd: 'D:\\Bot' })),
     };
     const pty = createPty();
@@ -470,7 +470,7 @@ describe('InstanceRuntimeService', () => {
     const instance = createInstance();
     const repository = createRepository(instance);
     const platform = {
-      id: 'test',
+      id: 'test', runsOwnProcess: true,
       getStartCommand: vi.fn(async () => ({ command: 'bot', args: [], cwd: 'D:\\Bot' })),
     };
     const pty = createPty();
@@ -502,7 +502,7 @@ describe('InstanceRuntimeService', () => {
     const instance = createInstance();
     const repository = createRepository(instance);
     const platform = {
-      id: 'test',
+      id: 'test', runsOwnProcess: true,
       getStartCommand: vi.fn(async () => ({ command: 'bot', args: [], cwd: 'D:\\Bot' })),
     };
     const pty = createPty();
@@ -527,7 +527,7 @@ describe('InstanceRuntimeService', () => {
     const instance = createInstance(mofoxDir);
     const repository = createRepository(instance);
     const platform = {
-      id: 'test',
+      id: 'test', runsOwnProcess: true,
       getStartCommand: vi.fn(async () => ({ command: 'bot', args: [], cwd: 'D:\\Bot' })),
     };
     const handles: ReturnType<typeof createPty>[] = [];
@@ -622,7 +622,7 @@ function createInstance(installPath = 'D:\\Bot'): Instance {
     name: 'One',
     mofoxInstallDir: installPath,
     venvDir: join(installPath, '.venv'),
-    platform: { id: 'test', installDir: installPath, version: '1' },
+    platform: { id: 'test', runsOwnProcess: true, installDir: installPath, version: '1' },
     status: 'stopped',
     createdAt: 1,
     lastStartedAt: null,

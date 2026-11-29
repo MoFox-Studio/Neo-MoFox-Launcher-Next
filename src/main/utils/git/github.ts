@@ -138,18 +138,20 @@ export function findReleaseAssets(
  *
  * 供需要保留原始文件（如 `.mfp` 插件包）的场景复用同一套镜像轮询逻辑。
  *
- * @param options - 镜像、仓库、资产选择回调、目标路径与取消信号。
+ * @param options - 镜像、仓库、可选发行版 tag、资产选择回调、目标路径与取消信号。
  * @returns 命中的资产名与发行版版本号。
  */
 export async function downloadReleaseAsset(options: {
   mirrors: readonly MirrorSource[];
   repository: string;
+  /** 可选的发行版 tag；缺省时获取 latest。 */
+  version?: string;
   selectAsset: (release: Release) => ReleaseAsset | undefined;
   destination: string;
   signal?: AbortSignal;
 }): Promise<{ assetName: string; version: string }> {
-  const { mirrors, repository, selectAsset, destination, signal } = options;
-  const release = await fetchRelease(mirrors, repository, 'latest', signal);
+  const { mirrors, repository, version, selectAsset, destination, signal } = options;
+  const release = await fetchRelease(mirrors, repository, version ?? 'latest', signal);
   const asset = selectAsset(release);
   if (!asset) throw new MofoxError('UNAVAILABLE', `发行版 ${release.tag_name} 没有匹配的资产`);
   await downloadAsset(mirrors, asset, destination, repository, release, signal);

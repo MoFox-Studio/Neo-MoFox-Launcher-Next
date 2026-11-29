@@ -23,6 +23,9 @@ export abstract class BaseBotPlatform implements BotPlatform {
   /** 平台声明的自定义安装参数；无参数的平台默认为空，子类可覆写。 */
   readonly installParams: readonly PlatformInstallParam[] = [];
 
+  /** 平台是否以独立子进程运行；默认按协议端处理，插件型适配器应覆写为 `false`。 */
+  readonly runsOwnProcess: boolean = true;
+
   /** 平台的默认实例元数据；子类必须声明（见 {@link BotPlatform.defaultMetadata}）。 */
   abstract readonly defaultMetadata: Record<string, string>;
 

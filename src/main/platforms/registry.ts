@@ -1,6 +1,7 @@
 import type { BotPlatform } from '../../shared/domain/bot-platform';
 import { MofoxError } from '../../shared/domain/error';
 import { NapCatPlatform } from './napcat/runtime';
+import { QqbotAdapterPlatform } from './qqbot-adapter/runtime';
 import { SnowLumaPlatform } from './snowluma/runtime';
 
 // 平台实例的进程内注册表，向 IPC 与服务层提供稳定的枚举和按 ID 查找入口。
@@ -10,9 +11,11 @@ export class PlatformRegistry {
   /**
    * 构造注册表并填充默认或自定义平台集合。
    *
-   * @param platforms - 平台实例数组；缺省时使用内置的 NapCat 与 SnowLuma 平台。
+   * @param platforms - 平台实例数组；缺省时使用内置的 NapCat、SnowLuma 与 QQ Bot 适配器平台。
    */
-  constructor(platforms: BotPlatform[] = [new NapCatPlatform(), new SnowLumaPlatform()]) {
+  constructor(
+    platforms: BotPlatform[] = [new NapCatPlatform(), new SnowLumaPlatform(), new QqbotAdapterPlatform()],
+  ) {
     // 注入式构造函数允许测试或后续扩展替换默认内置平台集合。
     for (const platform of platforms) this.platforms.set(platform.id, platform);
   }

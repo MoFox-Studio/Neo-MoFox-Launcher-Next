@@ -179,7 +179,9 @@ function sectionSummary(id: ConfigSectionId): string {
           ? 'SnowLuma'
           : draft.platformId === 'napcat'
             ? 'NapCat'
-            : draft.platformId || '仅核心';
+            : draft.platformId === 'qqbot-adapter'
+              ? 'QQ Bot 适配器'
+              : draft.platformId || '仅核心';
       return `${platform} · ${draft.mofoxBranch} · :${draft.wsPort || '—'}`;
     }
     case 'components':

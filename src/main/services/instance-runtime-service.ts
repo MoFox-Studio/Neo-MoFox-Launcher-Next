@@ -504,9 +504,12 @@ export class InstanceRuntimeService {
     }
 
     // 平台路径的唯一来源是平铺的 platform 对象；未安装平台时仅启动 MoFox。
+    // 插件型适配器（runsOwnProcess = false）随 MoFox 本体加载，同样只启动 MoFox。
     const platform = instance.platform;
     if (!platform.id || !platform.installDir) return undefined;
-    return this.registry.get(platform.id).getStartCommand(platform.installDir, instance.id);
+    const implementation = this.registry.get(platform.id);
+    if (!implementation.runsOwnProcess) return undefined;
+    return implementation.getStartCommand(platform.installDir, instance.id);
   }
 
   // ── Process lifecycle ─────────────────────────────────────────────
