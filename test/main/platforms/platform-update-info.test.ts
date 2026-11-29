@@ -7,10 +7,7 @@ const githubHelpers = vi.hoisted(() => ({
     if (!url.startsWith('https://github.com/')) {
       throw new Error('GitHub 仓库地址必须是 https://github.com/owner/repo 形式');
     }
-    const segments = url
-      .slice('https://github.com/'.length)
-      .split('/')
-      .filter(Boolean);
+    const segments = url.slice('https://github.com/'.length).split('/').filter(Boolean);
     if (segments.length < 2) throw new Error('GitHub 仓库地址必须包含 owner 与 repo 两段路径');
     return `${segments[0]}/${segments[1]}`;
   },

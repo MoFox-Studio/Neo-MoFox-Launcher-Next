@@ -181,8 +181,15 @@ describe('findReleaseAssets and githubRepoFromUrl', () => {
   it('matches platform release asset names by the declared pattern', () => {
     const napcatPattern = '^NapCat\\.Shell\\.Windows\\.Node\\.zip$';
     const assets = [
-      { name: 'NapCat.Shell.zip', browser_download_url: 'https://github.com/a/b/releases/download/v1/NapCat.Shell.zip' },
-      { name: 'NapCat.Shell.Windows.Node.zip', browser_download_url: 'https://github.com/a/b/releases/download/v1/NapCat.Shell.Windows.Node.zip' },
+      {
+        name: 'NapCat.Shell.zip',
+        browser_download_url: 'https://github.com/a/b/releases/download/v1/NapCat.Shell.zip',
+      },
+      {
+        name: 'NapCat.Shell.Windows.Node.zip',
+        browser_download_url:
+          'https://github.com/a/b/releases/download/v1/NapCat.Shell.Windows.Node.zip',
+      },
     ];
     expect(findReleaseAssets(assets, napcatPattern).map((asset) => asset.name)).toEqual([
       'NapCat.Shell.Windows.Node.zip',
@@ -192,8 +199,14 @@ describe('findReleaseAssets and githubRepoFromUrl', () => {
   it('excludes lite packages in the SnowLuma pattern and keeps multi-system suffixes', () => {
     const pattern = '^SnowLuma-(?!.*-lite).+-(win-x64|linux-x64|linux-arm64)\\.(zip|tar\\.gz)$';
     const assets = [
-      { name: 'SnowLuma-v1.9.2-lite-linux-x64.tar.gz', browser_download_url: 'https://github.com/a/b/x' },
-      { name: 'SnowLuma-v1.9.2-linux-x64.tar.gz', browser_download_url: 'https://github.com/a/b/x' },
+      {
+        name: 'SnowLuma-v1.9.2-lite-linux-x64.tar.gz',
+        browser_download_url: 'https://github.com/a/b/x',
+      },
+      {
+        name: 'SnowLuma-v1.9.2-linux-x64.tar.gz',
+        browser_download_url: 'https://github.com/a/b/x',
+      },
       { name: 'SnowLuma-v1.9.2-win-x64.zip', browser_download_url: 'https://github.com/a/b/x' },
       { name: 'SnowLuma-v1.9.2-win-arm64.zip', browser_download_url: 'https://github.com/a/b/x' },
     ];

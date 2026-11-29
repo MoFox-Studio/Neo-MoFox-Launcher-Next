@@ -34,7 +34,8 @@ const FALLBACK_PLATFORMS: readonly BotPlatformMetadata[] = [
   {
     id: 'qqbot-adapter',
     name: 'QQ Bot 适配器',
-    description: 'QQ 官方机器人接入的社区插件 qqbot_adapter，随 MoFox 本体加载，无需协议端，跨平台。',
+    description:
+      'QQ 官方机器人接入的社区插件 qqbot_adapter，随 MoFox 本体加载，无需协议端，跨平台。',
     supportedPlatforms: ['win32', 'linux', 'darwin'],
     supportedArch: ['x64', 'arm64'],
     latestVersion: '1.7.1',

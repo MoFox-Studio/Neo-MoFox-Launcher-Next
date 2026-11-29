@@ -82,7 +82,12 @@ const instances: Instance[] = [
     name: '墨狐 · 主号',
     mofoxInstallDir: 'D:\\MoFox\\aurora',
     venvDir: 'D:\\MoFox\\aurora\\.venv',
-    platform: { id: 'napcat', installDir: 'D:\\MoFox\\aurora\\napcat', version: '4.2.19', metadata: null },
+    platform: {
+      id: 'napcat',
+      installDir: 'D:\\MoFox\\aurora\\napcat',
+      version: '4.2.19',
+      metadata: null,
+    },
     status: 'running',
     createdAt: Date.now() - 86_400_000 * 42,
     lastStartedAt: Date.now() - 3_600_000 * 5,
@@ -94,7 +99,12 @@ const instances: Instance[] = [
     name: '开发测试机',
     mofoxInstallDir: 'D:\\MoFox\\dev',
     venvDir: 'D:\\MoFox\\dev\\.venv',
-    platform: { id: 'snowluma', installDir: 'D:\\MoFox\\dev\\snowluma', version: '1.3.0', metadata: null },
+    platform: {
+      id: 'snowluma',
+      installDir: 'D:\\MoFox\\dev\\snowluma',
+      version: '1.3.0',
+      metadata: null,
+    },
     status: 'stopped',
     createdAt: Date.now() - 86_400_000 * 9,
     lastStartedAt: null,
@@ -106,7 +116,12 @@ const instances: Instance[] = [
     name: '群管理助手',
     mofoxInstallDir: 'E:\\Bots\\guard',
     venvDir: 'E:\\Bots\\guard\\.venv',
-    platform: { id: 'napcat', installDir: 'E:\\Bots\\guard\\napcat', version: '4.2.0', metadata: null },
+    platform: {
+      id: 'napcat',
+      installDir: 'E:\\Bots\\guard\\napcat',
+      version: '4.2.0',
+      metadata: null,
+    },
     status: 'error',
     createdAt: Date.now() - 86_400_000 * 120,
     lastStartedAt: Date.now() - 86_400_000 * 2,
@@ -641,7 +656,12 @@ export const mockApi: MofoxApi = {
       venvDir: request.venvDir || `${request.mofoxInstallDir}/.venv`,
       platform:
         request.platformId && request.platformDir
-          ? { id: request.platformId, installDir: request.platformDir, version: null, metadata: null }
+          ? {
+              id: request.platformId,
+              installDir: request.platformDir,
+              version: null,
+              metadata: null,
+            }
           : { id: null, installDir: null, version: null, metadata: null },
       status: 'stopped',
       createdAt: Date.now(),
@@ -751,7 +771,8 @@ export const mockApi: MofoxApi = {
       {
         id: 'qqbot-adapter',
         name: 'QQ Bot 适配器',
-        description: 'QQ 官方机器人接入的社区插件 qqbot_adapter，随 MoFox 本体加载，无需协议端，跨平台。',
+        description:
+          'QQ 官方机器人接入的社区插件 qqbot_adapter，随 MoFox 本体加载，无需协议端，跨平台。',
         supportedPlatforms: ['win32', 'linux', 'darwin'],
         supportedArch: ['x64', 'arm64'],
         latestVersion: '1.7.1',

@@ -70,7 +70,11 @@ export async function installGithubRelease(
     ...(await childDirectories(payload)).map((name) => join(payload, name)),
   ]) {
     if (await isRoot(candidate)) {
-      return { version: release.tag_name, installPath: candidate, details: { assetName: asset.name } };
+      return {
+        version: release.tag_name,
+        installPath: candidate,
+        details: { assetName: asset.name },
+      };
     }
   }
   throw new MofoxError('IO_ERROR', `${asset.name} 解压后的目录结构无效`);
@@ -100,7 +104,10 @@ export function githubRepoFromUrl(url: string): string {
     parsed.password ||
     parsed.hostname.toLowerCase() !== 'github.com'
   ) {
-    throw new MofoxError('INVALID_ARGUMENT', 'GitHub 仓库地址必须是 https://github.com/owner/repo 形式');
+    throw new MofoxError(
+      'INVALID_ARGUMENT',
+      'GitHub 仓库地址必须是 https://github.com/owner/repo 形式',
+    );
   }
   const segments = parsed.pathname
     .replace(/^\/+|\/+$/g, '')

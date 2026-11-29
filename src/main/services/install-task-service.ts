@@ -478,7 +478,10 @@ export class InstallTaskService {
     ) {
       task.platformVersion = String((result as { version: string }).version);
       // 安装器显式指定的元数据原样记录；仅安装期数据进日志，不进入实例数据。
-      const platformResult = result as { metadata?: Record<string, string>; details?: Record<string, string> };
+      const platformResult = result as {
+        metadata?: Record<string, string>;
+        details?: Record<string, string>;
+      };
       task.platformMetadata = platformResult.metadata ? { ...platformResult.metadata } : null;
       if (platformResult.details) {
         console.info(
@@ -785,19 +788,13 @@ function validatePlatformInstallParams(
         githubRepoFromUrl(value);
       }
       if (value && def.format === 'qq-number' && !/^\d{5,12}$/.test(value)) {
-        throw new MofoxError(
-          'INVALID_ARGUMENT',
-          `安装参数「${def.label}」应为 5-12 位纯数字`,
-        );
+        throw new MofoxError('INVALID_ARGUMENT', `安装参数「${def.label}」应为 5-12 位纯数字`);
       }
       if (value && def.format === 'regex') {
         try {
           new RegExp(value);
         } catch {
-          throw new MofoxError(
-            'INVALID_ARGUMENT',
-            `安装参数「${def.label}」不是有效的正则表达式`,
-          );
+          throw new MofoxError('INVALID_ARGUMENT', `安装参数「${def.label}」不是有效的正则表达式`);
         }
       }
       continue;

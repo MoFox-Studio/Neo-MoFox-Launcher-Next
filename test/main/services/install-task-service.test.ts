@@ -182,9 +182,7 @@ describe('InstallTaskService', () => {
 
     // 协议端平台声明了 Bot QQ 号与端口：缺失或越界都在任务创建前被拒绝。
     await expect(
-      service.start(
-        request(root, { platformParams: { botQQ: 'abc', wsPort: '8095' } }),
-      ),
+      service.start(request(root, { platformParams: { botQQ: 'abc', wsPort: '8095' } })),
     ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
     await expect(
       service.start(
@@ -213,9 +211,7 @@ describe('InstallTaskService', () => {
           label: 'WebSocket 端口',
           min: 1024,
           max: 65535,
-          conflictsWith: [
-            { key: 'webuiHttpPort', label: 'WebUI HTTP 端口', when: 'installWebui' },
-          ],
+          conflictsWith: [{ key: 'webuiHttpPort', label: 'WebUI HTTP 端口', when: 'installWebui' }],
         },
       ],
     };
@@ -252,8 +248,18 @@ describe('InstallTaskService', () => {
     const paramPlatform = {
       ...platformStub,
       installParams: [
-        { kind: 'text' as const, key: 'github', label: 'GitHub 仓库地址', format: 'github-url' as const },
-        { kind: 'text' as const, key: 'assetPattern', label: '发行资产名正则', format: 'regex' as const },
+        {
+          kind: 'text' as const,
+          key: 'github',
+          label: 'GitHub 仓库地址',
+          format: 'github-url' as const,
+        },
+        {
+          kind: 'text' as const,
+          key: 'assetPattern',
+          label: '发行资产名正则',
+          format: 'regex' as const,
+        },
       ],
     };
     const create = vi.fn();

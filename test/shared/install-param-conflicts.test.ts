@@ -18,7 +18,11 @@ describe('findPlatformParamConflicts', () => {
 
   it('命中与请求字段相同的端口', () => {
     expect(
-      findPlatformParamConflicts(defs, { wsPort: '8000' }, { webuiHttpPort: 8000, installWebui: true }),
+      findPlatformParamConflicts(
+        defs,
+        { wsPort: '8000' },
+        { webuiHttpPort: 8000, installWebui: true },
+      ),
     ).toEqual([
       {
         key: 'wsPort',
@@ -39,14 +43,22 @@ describe('findPlatformParamConflicts', () => {
 
   it('when 条件不满足时跳过冲突检查', () => {
     expect(
-      findPlatformParamConflicts(defs, { wsPort: '8000' }, { webuiHttpPort: 8000, installWebui: false }),
+      findPlatformParamConflicts(
+        defs,
+        { wsPort: '8000' },
+        { webuiHttpPort: 8000, installWebui: false },
+      ),
     ).toEqual([]);
   });
 
   it('空值或不同值不视为冲突', () => {
     expect(findPlatformParamConflicts(defs, { wsPort: '' }, { webuiHttpPort: 8000 })).toEqual([]);
     expect(
-      findPlatformParamConflicts(defs, { wsPort: '9000' }, { webuiHttpPort: 8000, installWebui: true }),
+      findPlatformParamConflicts(
+        defs,
+        { wsPort: '9000' },
+        { webuiHttpPort: 8000, installWebui: true },
+      ),
     ).toEqual([]);
   });
 

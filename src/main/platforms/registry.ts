@@ -14,7 +14,11 @@ export class PlatformRegistry {
    * @param platforms - 平台实例数组；缺省时使用内置的 NapCat、SnowLuma 与 QQ Bot 适配器平台。
    */
   constructor(
-    platforms: BotPlatform[] = [new NapCatPlatform(), new SnowLumaPlatform(), new QqbotAdapterPlatform()],
+    platforms: BotPlatform[] = [
+      new NapCatPlatform(),
+      new SnowLumaPlatform(),
+      new QqbotAdapterPlatform(),
+    ],
   ) {
     // 注入式构造函数允许测试或后续扩展替换默认内置平台集合。
     for (const platform of platforms) this.platforms.set(platform.id, platform);

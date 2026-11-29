@@ -60,7 +60,7 @@ describe('createMofoxApi', () => {
       installWebui: true,
       webuiApiKey: 'abcdefgh',
       webuiHttpPort: 8000,
-    platformParams: {},
+      platformParams: {},
       targetDir: 'C:\\MoFox',
     });
     await api.listInstallTasks();

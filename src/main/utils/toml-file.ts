@@ -48,10 +48,7 @@ export async function writeTomlFile(path: string, data: Record<string, unknown>)
  * @param key - 配置节名称。
  * @returns 已存在的节对象或新建的空节。
  */
-export function ensureSection(
-  data: Record<string, unknown>,
-  key: string,
-): Record<string, unknown> {
+export function ensureSection(data: Record<string, unknown>, key: string): Record<string, unknown> {
   const existing = data[key];
   if (typeof existing === 'object' && existing !== null && !Array.isArray(existing)) {
     return existing as Record<string, unknown>;

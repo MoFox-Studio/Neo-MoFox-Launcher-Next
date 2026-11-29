@@ -11,7 +11,13 @@ import type {
   PlatformUpdateQuery,
 } from '../../../shared/domain/bot-platform';
 import { MofoxError } from '../../../shared/domain/error';
-import { fetchReleases, findReleaseAssets, githubRepoFromUrl, hasFiles, installGithubRelease } from '../../utils/git/github';
+import {
+  fetchReleases,
+  findReleaseAssets,
+  githubRepoFromUrl,
+  hasFiles,
+  installGithubRelease,
+} from '../../utils/git/github';
 import { writeOnebotAdapterConfig } from '../onebot-adapter';
 
 // SnowLuma 平台适配器：按声明的资产正则选取发行资产，并定义安装根校验与多级启动入口探测。

@@ -132,7 +132,9 @@ function sectionReady(id: ConfigSectionId): boolean {
       return errors.apiKey === '';
     case 'network':
       // 网络区块的端口/账号由平台自定义参数提供，按 `param:<key>` 键参与校验。
-      return Object.entries(errors).every(([key, message]) => !key.startsWith('param:') || message === '');
+      return Object.entries(errors).every(
+        ([key, message]) => !key.startsWith('param:') || message === '',
+      );
     case 'components':
       return errors.webuiKey === '' && errors.webuiHttpPort === '';
     case 'location':

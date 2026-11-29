@@ -190,7 +190,9 @@ onMounted(async () => {
                         :placeholder="param.placeholder ?? ' '"
                         @input="onParamInput(param.key, $event)"
                       />
-                      <span class="field__label">{{ param.label }}{{ param.required ? ' *' : '' }}</span>
+                      <span class="field__label"
+                        >{{ param.label }}{{ param.required ? ' *' : '' }}</span
+                      >
                     </label>
                     <p
                       v-if="store.isInvalid(`param:${param.key}`)"
@@ -198,7 +200,9 @@ onMounted(async () => {
                     >
                       {{ store.fieldError(`param:${param.key}`) }}
                     </p>
-                    <p v-else-if="param.description" class="field__support">{{ param.description }}</p>
+                    <p v-else-if="param.description" class="field__support">
+                      {{ param.description }}
+                    </p>
                   </div>
 
                   <!-- 数字输入参数。 -->
@@ -217,7 +221,9 @@ onMounted(async () => {
                         :placeholder="param.placeholder ?? ' '"
                         @input="onParamInput(param.key, $event)"
                       />
-                      <span class="field__label">{{ param.label }}{{ param.required ? ' *' : '' }}</span>
+                      <span class="field__label"
+                        >{{ param.label }}{{ param.required ? ' *' : '' }}</span
+                      >
                     </label>
                     <p
                       v-if="store.isInvalid(`param:${param.key}`)"
@@ -225,7 +231,9 @@ onMounted(async () => {
                     >
                       {{ store.fieldError(`param:${param.key}`) }}
                     </p>
-                    <p v-else-if="param.description" class="field__support">{{ param.description }}</p>
+                    <p v-else-if="param.description" class="field__support">
+                      {{ param.description }}
+                    </p>
                   </div>
 
                   <!-- 下拉选择参数。 -->
@@ -253,7 +261,9 @@ onMounted(async () => {
                     >
                       {{ store.fieldError(`param:${param.key}`) }}
                     </p>
-                    <p v-else-if="param.description" class="field__support">{{ param.description }}</p>
+                    <p v-else-if="param.description" class="field__support">
+                      {{ param.description }}
+                    </p>
                   </div>
 
                   <!-- 布尔开关参数：统一用「是/否」下拉表达，避免引入未注册的开关组件。 -->

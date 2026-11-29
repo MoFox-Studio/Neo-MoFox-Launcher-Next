@@ -61,7 +61,8 @@ export class QqbotAdapterPlatform extends BaseBotPlatform {
       key: 'app_secret',
       label: 'AppSecret',
       required: true,
-      description: '与 AppID 同属一个机器人应用的应用密钥；AppSecret 不支持明文保存，请提前妥善备份。',
+      description:
+        '与 AppID 同属一个机器人应用的应用密钥；AppSecret 不支持明文保存，请提前妥善备份。',
     },
     {
       kind: 'text',
@@ -85,7 +86,8 @@ export class QqbotAdapterPlatform extends BaseBotPlatform {
       label: '事件掩码（intents）',
       defaultValue: String(DEFAULT_INTENTS),
       min: 0,
-      description: '默认接收普通群聊 @ 消息和 C2C 私聊消息；额外事件需先在 QQ 开放平台开通权限，不要填写未经授权的掩码。',
+      description:
+        '默认接收普通群聊 @ 消息和 C2C 私聊消息；额外事件需先在 QQ 开放平台开通权限，不要填写未经授权的掩码。',
     },
     {
       kind: 'hint',
@@ -199,7 +201,10 @@ export class QqbotAdapterPlatform extends BaseBotPlatform {
     const appId = params['app_id']?.trim();
     const appSecret = params['app_secret']?.trim();
     if (!appId || !appSecret) {
-      throw new MofoxError('INVALID_ARGUMENT', '缺少 AppID 或 AppSecret，无法写入 qqbot_adapter 配置');
+      throw new MofoxError(
+        'INVALID_ARGUMENT',
+        '缺少 AppID 或 AppSecret，无法写入 qqbot_adapter 配置',
+      );
     }
     const botName = params['bot_name']?.trim() || options.botNickname.trim() || appId;
     const env = params['env'] === 'production' ? 'production' : 'sandbox';

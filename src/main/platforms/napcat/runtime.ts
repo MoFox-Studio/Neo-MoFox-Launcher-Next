@@ -11,7 +11,13 @@ import type {
   PlatformUpdateQuery,
 } from '../../../shared/domain/bot-platform';
 import { MofoxError } from '../../../shared/domain/error';
-import { fetchReleases, findReleaseAssets, githubRepoFromUrl, hasFiles, installGithubRelease } from '../../utils/git/github';
+import {
+  fetchReleases,
+  findReleaseAssets,
+  githubRepoFromUrl,
+  hasFiles,
+  installGithubRelease,
+} from '../../utils/git/github';
 import { writeOnebotAdapterConfig } from '../onebot-adapter';
 
 // NapCat 平台适配器：按声明的资产正则选取 Windows Release 资产，并解析当前及旧版目录中的启动入口。

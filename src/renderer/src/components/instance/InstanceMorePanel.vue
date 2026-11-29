@@ -471,7 +471,9 @@ async function save(): Promise<void> {
           version: platformChanged ? null : (currentPlatform?.version ?? null),
           // 平台种类变化时按编辑框当前值写入全新元数据；仅改路径时在原元数据上
           // 覆盖编辑过的键、保留其余键，清空的键直接删除（运行时回退平台默认值）。
-          metadata: buildPlatformMetadata(platformChanged ? null : (currentPlatform?.metadata ?? null)),
+          metadata: buildPlatformMetadata(
+            platformChanged ? null : (currentPlatform?.metadata ?? null),
+          ),
         }
       : null;
     await instancesStore.update(props.instance.id, {
@@ -791,7 +793,9 @@ watch(
               <code>{{ selectedPlatformDefaults.assetPattern }}</code
               >；按正则从 Release 资产中挑选安装包。
             </template>
-            <template v-else>从 Release 资产中挑选安装包的正则表达式；留空由平台自行决定。</template>
+            <template v-else>
+              从 Release 资产中挑选安装包的正则表达式；留空由平台自行决定。
+            </template>
           </p>
         </Transition>
       </div>

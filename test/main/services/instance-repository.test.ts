@@ -77,7 +77,12 @@ describe('InstanceRepository', () => {
         name: 'Primary bot',
         // v1 installPath 升级为当前的 mofoxInstallDir；platformId 收敛为平铺 platform。
         mofoxInstallDir: 'D:\\Bots\\10001',
-        platform: { id: 'napcat', installDir: 'D:\\Bots\\napcat', version: '4.2.0', metadata: NAPCAT_DEFAULT_METADATA },
+        platform: {
+          id: 'napcat',
+          installDir: 'D:\\Bots\\napcat',
+          version: '4.2.0',
+          metadata: NAPCAT_DEFAULT_METADATA,
+        },
         status: 'stopped',
       }),
     ]);
@@ -117,7 +122,12 @@ describe('InstanceRepository', () => {
       id: 'instance-1',
       name: 'Test',
       mofoxInstallDir: 'D:\\Bots\\Test',
-      platform: { id: 'snowluma', installDir: 'D:\\Bots\\Test\\snowluma', version: '1.0.0', metadata: null },
+      platform: {
+        id: 'snowluma',
+        installDir: 'D:\\Bots\\Test\\snowluma',
+        version: '1.0.0',
+        metadata: null,
+      },
     });
 
     // 调用方只提供业务字段，其余字段由仓库内部以默认值补齐。
@@ -127,7 +137,12 @@ describe('InstanceRepository', () => {
       name: 'Test',
       mofoxInstallDir: 'D:\\Bots\\Test',
       venvDir: 'D:\\Bots\\Test/.venv',
-      platform: { id: 'snowluma', installDir: 'D:\\Bots\\Test\\snowluma', version: '1.0.0', metadata: null },
+      platform: {
+        id: 'snowluma',
+        installDir: 'D:\\Bots\\Test\\snowluma',
+        version: '1.0.0',
+        metadata: null,
+      },
       status: 'stopped',
       createdAt: expect.any(Number),
       autoStart: false,
@@ -171,7 +186,12 @@ describe('InstanceRepository', () => {
         name: '主号',
         // v1 的 installPath/platformId 拆分为当前的 mofoxInstallDir + 平铺 platform。
         mofoxInstallDir: 'D:\\Bots\\1',
-        platform: { id: 'napcat', installDir: 'D:\\Bots\\napcat', version: '4.2.0', metadata: NAPCAT_DEFAULT_METADATA },
+        platform: {
+          id: 'napcat',
+          installDir: 'D:\\Bots\\napcat',
+          version: '4.2.0',
+          metadata: NAPCAT_DEFAULT_METADATA,
+        },
       }),
     ]);
 
@@ -268,7 +288,12 @@ describe('InstanceRepository', () => {
       id: 'ins-a',
       name: 'A',
       mofoxInstallDir: 'D:\\Bots\\a',
-      platform: { id: 'napcat', installDir: 'D:\\Bots\\a\\napcat', version: '1.0.0', metadata: null },
+      platform: {
+        id: 'napcat',
+        installDir: 'D:\\Bots\\a\\napcat',
+        version: '1.0.0',
+        metadata: null,
+      },
     });
 
     const incoming: Instance[] = [
@@ -295,7 +320,12 @@ describe('InstanceRepository', () => {
         name: 'B',
         mofoxInstallDir: 'D:\\Bots\\b',
         venvDir: 'D:\\Bots\\b/.venv',
-        platform: { id: 'snowluma', installDir: 'D:\\Bots\\b\\snowluma', version: '2.0.0', metadata: null },
+        platform: {
+          id: 'snowluma',
+          installDir: 'D:\\Bots\\b\\snowluma',
+          version: '2.0.0',
+          metadata: null,
+        },
         status: 'stopped' as const,
         createdAt: 3,
         lastStartedAt: null,
@@ -331,7 +361,12 @@ describe('InstanceRepository', () => {
         name: '展示名',
         // v1 的 installPath/platformId 收敛为当前的 mofoxInstallDir + 平铺 platform。
         mofoxInstallDir: '/bots/2',
-        platform: { id: 'napcat', installDir: '/bots/napcat', version: '4.1.0', metadata: NAPCAT_DEFAULT_METADATA },
+        platform: {
+          id: 'napcat',
+          installDir: '/bots/napcat',
+          version: '4.1.0',
+          metadata: NAPCAT_DEFAULT_METADATA,
+        },
         status: 'stopped',
         autoStart: true,
       }),
@@ -380,7 +415,12 @@ describe('InstanceRepository', () => {
       expect.objectContaining({
         id: 'bot-v2',
         mofoxInstallDir: '/bots/mofox',
-        platform: { id: 'napcat', installDir: '/bots/napcat', version: null, metadata: NAPCAT_DEFAULT_METADATA },
+        platform: {
+          id: 'napcat',
+          installDir: '/bots/napcat',
+          version: null,
+          metadata: NAPCAT_DEFAULT_METADATA,
+        },
       }),
     ]);
 
@@ -414,7 +454,12 @@ describe('InstanceRepository', () => {
     await expect(repository.list()).resolves.toEqual([
       expect.objectContaining({
         id: 'bot-v2-install',
-        platform: { id: 'napcat', installDir: '/bots/napcat', version: '4.2.19', metadata: NAPCAT_DEFAULT_METADATA },
+        platform: {
+          id: 'napcat',
+          installDir: '/bots/napcat',
+          version: '4.2.19',
+          metadata: NAPCAT_DEFAULT_METADATA,
+        },
       }),
     ]);
 
@@ -449,7 +494,12 @@ describe('InstanceRepository', () => {
     await expect(repository.list()).resolves.toEqual([
       expect.objectContaining({
         id: 'bot-v3',
-        platform: { id: 'napcat', installDir: '/bots/napcat', version: '4.2.19', metadata: NAPCAT_DEFAULT_METADATA },
+        platform: {
+          id: 'napcat',
+          installDir: '/bots/napcat',
+          version: '4.2.19',
+          metadata: NAPCAT_DEFAULT_METADATA,
+        },
       }),
     ]);
 

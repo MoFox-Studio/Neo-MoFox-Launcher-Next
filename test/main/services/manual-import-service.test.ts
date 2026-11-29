@@ -119,7 +119,12 @@ describe('ManualImportService', () => {
       expect.objectContaining({
         name: '已有实例',
         mofoxInstallDir: resolve(mofoxDirectory),
-        platform: { id: 'napcat', installDir: resolve(platformDirectory), version: null, metadata: null },
+        platform: {
+          id: 'napcat',
+          installDir: resolve(platformDirectory),
+          version: null,
+          metadata: null,
+        },
       }),
     );
   });
