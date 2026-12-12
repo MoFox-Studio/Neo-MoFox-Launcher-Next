@@ -8,6 +8,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import '@xterm/xterm/css/xterm.css';
 import type { InstanceProcessSource, InstanceStatus } from '@shared/domain/instance';
 import { useInstancesStore } from '@/stores/instances';
+import { useSettingsStore } from '@/stores/settings';
 import { mofoxApi } from '@/services/mofox-api';
 import { useWindowTitle } from '@/composables/use-window-title';
 import { useToast } from '@/composables/use-toast';
@@ -17,12 +18,18 @@ import {
   handleTerminalShortcut,
 } from '@/composables/use-terminal-shortcuts';
 import { createTerminalLinkHandler, openTerminalLink } from '@/composables/use-terminal-links';
+import { formatTerminalKeyBinding } from '@shared/domain/terminal-shortcuts';
 import StatusBadge from '@/components/ui/StatusBadge.vue';
 
 // 实例日志页维护双终端、实时输出、进程控制和日志工具操作。
 const route = useRoute();
 const router = useRouter();
 const instancesStore = useInstancesStore();
+const settingsStore = useSettingsStore();
+
+// 终端快捷键映射跟随设置实时变化：以 getter 传入，改键或清空后无需重建终端；
+// 设置未加载时映射为空，快捷键整体静默。
+const resolveShortcutBindings = () => settingsStore.settings.terminalShortcuts;
 
 // 路由实例、运行状态和当前日志来源决定界面的主要响应式状态。
 const instanceId = computed(() => String(route.params.id ?? ''));
@@ -133,7 +140,9 @@ function onWindowKeydown(event: KeyboardEvent): void {
   const target = event.target;
   if (target instanceof HTMLElement && target.closest('.xterm')) return;
   if (isEditableTarget(target)) return;
-  if (handleTerminalShortcut(event, shortcutActions)) event.preventDefault();
+  if (handleTerminalShortcut(event, shortcutActions, resolveShortcutBindings())) {
+    event.preventDefault();
+  }
 }
 
 /** 终端快捷键动作：终端内由 xterm 处理器触发，焦点在终端外时由窗口监听兜底触发。 */
@@ -144,7 +153,8 @@ const shortcutActions: TerminalShortcutActions = {
     const bundle = activeBundle();
     if (!bundle) return;
     bundle.terminal.selectAll();
-    showToast('已全选终端内容，Ctrl+Shift+C 复制');
+    const copy = formatTerminalKeyBinding(resolveShortcutBindings().copy);
+    showToast(copy ? `已全选终端内容，${copy} 复制` : '已全选终端内容');
   },
   clear: () => void clearLogs(),
   search: () => toggleSearch(),
@@ -155,13 +165,45 @@ const shortcutActions: TerminalShortcutActions = {
     return true;
   },
   switchTab: (index) => {
-    // Alt+序号切换日志来源；目标与当前一致时也消费按键，避免透传给进程。
+    // 自定义组合切换日志来源；目标与当前一致时也消费按键，避免透传给进程。
     const target = SOURCES[index];
     if (!target || target === activeTab.value) return true;
     activeTab.value = target;
     return true;
   },
 };
+
+/** 常驻提示条：跟随设置实时展示已绑定的快捷键；未绑定的动作不展示。 */
+const shortcutHints = computed(() => {
+  const bindings = resolveShortcutBindings();
+  const tabLabels = [bindings.switchTab1, bindings.switchTab2]
+    .filter((binding): binding is NonNullable<typeof binding> => binding !== null)
+    .map((binding) => formatTerminalKeyBinding(binding));
+  return [
+    { id: 'copy', label: formatTerminalKeyBinding(bindings.copy), text: '复制' },
+    { id: 'paste', label: formatTerminalKeyBinding(bindings.paste), text: '粘贴' },
+    { id: 'selectAll', label: formatTerminalKeyBinding(bindings.selectAll), text: '全选' },
+    { id: 'search', label: formatTerminalKeyBinding(bindings.search), text: '搜索' },
+    { id: 'clear', label: formatTerminalKeyBinding(bindings.clear), text: '清空' },
+    { id: 'switchTab', label: tabLabels.join('/'), text: '切换来源' },
+  ].filter((hint) => hint.label);
+});
+
+/** 清空按钮的悬浮说明：已绑定时附带当前组合。 */
+const clearTitle = computed(() => {
+  const label = formatTerminalKeyBinding(resolveShortcutBindings().clear);
+  return label ? `清空当前日志（${label}）` : '清空当前日志';
+});
+
+/** 搜索 / 复制按钮的悬浮说明：已绑定时附带当前组合。 */
+const searchTitle = computed(() => {
+  const label = formatTerminalKeyBinding(resolveShortcutBindings().search);
+  return label ? `搜索（${label}）` : '搜索';
+});
+const copyTitle = computed(() => {
+  const label = formatTerminalKeyBinding(resolveShortcutBindings().copy);
+  return label ? `复制日志（${label}）` : '复制日志';
+});
 
 function createBundle(source: InstanceProcessSource): TerminalBundle | undefined {
   // 每个来源拥有独立 xterm 实例，并将输入、尺寸和滚动状态同步到桥接层。
@@ -187,8 +229,10 @@ function createBundle(source: InstanceProcessSource): TerminalBundle | undefined
   terminal.open(container);
   fit.fit();
 
-  // 终端快捷键：复制、粘贴、全选、搜索、清屏与 Alt+序号切换来源。
-  terminal.attachCustomKeyEventHandler(createTerminalShortcutHandler(shortcutActions));
+  // 终端快捷键：复制、粘贴、全选、搜索、清屏与自定义组合切换来源。
+  terminal.attachCustomKeyEventHandler(
+    createTerminalShortcutHandler(shortcutActions, resolveShortcutBindings),
+  );
 
   terminal.onData((data) => {
     void mofoxApi.writeInstancePty(instanceId.value, source, data);
@@ -398,7 +442,7 @@ function toggleSearch(): void {
   } else {
     searchQuery.value = '';
     for (const bundle of bundles.values()) bundle.search.clearDecorations();
-    // 关闭搜索后焦点回到终端，保证 Ctrl+Shift+F 随时可以再次打开搜索。
+    // 关闭搜索后焦点回到终端，保证搜索快捷键随时可以再次打开搜索。
     activeBundle()?.terminal.focus();
   }
 }
@@ -424,7 +468,7 @@ function searchPrev(): void {
 }
 
 function onSearchKeydown(event: KeyboardEvent): void {
-  // Ctrl+Shift+F 在搜索框内同样切换开关，保证快捷键是真正意义上的打开 / 关闭。
+  // 搜索快捷键在搜索框内同样切换开关，保证快捷键是真正意义上的打开 / 关闭。
   if (event.ctrlKey && event.shiftKey && event.code === 'KeyF') {
     event.preventDefault();
     toggleSearch();
@@ -643,8 +687,8 @@ function goBack(): void {
         <button
           class="icon-btn state-layer"
           type="button"
-          title="搜索（Ctrl+Shift+F）"
-          aria-label="搜索（Ctrl+Shift+F）"
+          :title="searchTitle"
+          :aria-label="searchTitle"
           :class="{ 'icon-btn--active': searchVisible }"
           @click="toggleSearch"
         >
@@ -653,8 +697,8 @@ function goBack(): void {
         <button
           class="icon-btn state-layer"
           type="button"
-          title="复制日志（Ctrl+Shift+C）"
-          aria-label="复制日志（Ctrl+Shift+C）"
+          :title="copyTitle"
+          :aria-label="copyTitle"
           @click="copyLogs"
         >
           <span class="msr" aria-hidden="true">content_copy</span>
@@ -682,8 +726,8 @@ function goBack(): void {
         <button
           class="icon-btn state-layer"
           type="button"
-          title="清空当前日志（Ctrl+Shift+K）"
-          aria-label="清空当前日志（Ctrl+Shift+K）"
+          :title="clearTitle"
+          :aria-label="clearTitle"
           @click="clearLogs"
         >
           <span class="msr" aria-hidden="true">delete_sweep</span>
@@ -691,13 +735,10 @@ function goBack(): void {
       </div>
 
       <!-- 常驻快捷键提示：独立成行、自动换行，确保每一项都完整可见 -->
-      <div class="log-view__shortcuts" aria-label="终端快捷键">
-        <span class="log-view__shortcut"><kbd>Ctrl+Shift+C</kbd> 复制</span>
-        <span class="log-view__shortcut"><kbd>Ctrl+Shift+V</kbd> 粘贴</span>
-        <span class="log-view__shortcut"><kbd>Ctrl+Shift+A</kbd> 全选</span>
-        <span class="log-view__shortcut"><kbd>Ctrl+Shift+F</kbd> 搜索</span>
-        <span class="log-view__shortcut"><kbd>Ctrl+Shift+K</kbd> 清空</span>
-        <span class="log-view__shortcut"><kbd>Alt+1/2</kbd> 切换来源</span>
+      <div v-if="shortcutHints.length" class="log-view__shortcuts" aria-label="终端快捷键">
+        <span v-for="hint in shortcutHints" :key="hint.id" class="log-view__shortcut">
+          <kbd>{{ hint.label }}</kbd> {{ hint.text }}
+        </span>
       </div>
 
       <!-- 当前终端的增量搜索框 -->

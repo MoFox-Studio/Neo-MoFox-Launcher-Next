@@ -11,6 +11,11 @@ import {
   isHomeSettingsShape,
   normalizeHomeSettings,
 } from '../../shared/domain/home';
+import {
+  DEFAULT_TERMINAL_SHORTCUTS,
+  isTerminalShortcutBindingsShape,
+  normalizeTerminalShortcutBindings,
+} from '../../shared/domain/terminal-shortcuts';
 import { MofoxError } from '../../shared/domain/error';
 import { writeJsonAtomic } from '../utils/atomic-json';
 
@@ -43,6 +48,8 @@ export const DEFAULT_SETTINGS: LauncherSettings = {
   wallpaperOpacity: DEFAULT_WALLPAPER_OPACITY,
   oobeCompleted: false,
   home: normalizeHomeSettings(DEFAULT_HOME_SETTINGS),
+  // 快捷键始终走设置读取，这里只是新设置的初始组合；运行时不做硬编码回退。
+  terminalShortcuts: normalizeTerminalShortcutBindings(DEFAULT_TERMINAL_SHORTCUTS),
 };
 
 type DiagnosticReporter = (message: string, error: Error) => void;
@@ -219,13 +226,16 @@ function normalizeSettings(source: unknown): LauncherSettings {
   };
   const result = { ...DEFAULT_SETTINGS };
   for (const key of Object.keys(DEFAULT_SETTINGS) as Array<keyof LauncherSettings>) {
-    // 主页布局为嵌套结构，统一走深度归一化以补齐缺失部件并丢弃未知条目。
-    if (key === 'home') continue;
+    // 主页布局与终端快捷键为嵌套结构，统一走深度归一化以补齐缺失条目并丢弃未知键。
+    if (key === 'home' || key === 'terminalShortcuts') continue;
     if (isValidSettingValue(key, candidate[key])) {
       (result as Record<string, unknown>)[key] = candidate[key];
     }
   }
   (result as Record<string, unknown>).home = normalizeHomeSettings(candidate.home);
+  (result as Record<string, unknown>).terminalShortcuts = normalizeTerminalShortcutBindings(
+    candidate.terminalShortcuts,
+  );
   return result;
 }
 
@@ -295,6 +305,8 @@ function isValidSettingValue(key: keyof LauncherSettings, value: unknown): boole
       return typeof value === 'boolean';
     case 'home':
       return isHomeSettingsShape(value);
+    case 'terminalShortcuts':
+      return isTerminalShortcutBindingsShape(value);
     default:
       return typeof value === 'boolean';
   }

@@ -1,5 +1,6 @@
 import type { WallpaperType } from './wallpaper';
 import type { HomeSettings } from './home';
+import type { TerminalShortcutBindings } from './terminal-shortcuts';
 
 /** 外观模式；`system` 跟随操作系统的颜色偏好。 */
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -82,4 +83,6 @@ export interface LauncherSettings {
   oobeCompleted: boolean;
   /** 主页小部件布局：开关、顺序与各部件专属配置。 */
   home: HomeSettings;
+  /** 终端快捷键映射：复制、粘贴、全选、搜索、清屏与日志来源切换的按键组合；null 表示未绑定。 */
+  terminalShortcuts: TerminalShortcutBindings;
 }

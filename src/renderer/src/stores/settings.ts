@@ -7,6 +7,10 @@ import {
   type LauncherSettings,
 } from '@shared/domain/settings';
 import { DEFAULT_HOME_SETTINGS, normalizeHomeSettings } from '@shared/domain/home';
+import {
+  DEFAULT_TERMINAL_SHORTCUTS,
+  normalizeTerminalShortcutBindings,
+} from '@shared/domain/terminal-shortcuts';
 import { mofoxApi } from '@/services/mofox-api';
 import { applyAppearancePreferences, applyTheme } from '@/services/theme';
 
@@ -43,6 +47,8 @@ export const useSettingsStore = defineStore('settings', () => {
     wallpaperOpacity: DEFAULT_WALLPAPER_OPACITY,
     oobeCompleted: false,
     home: normalizeHomeSettings(DEFAULT_HOME_SETTINGS),
+    // 快捷键始终走设置读取；加载前的初始组合即默认键位。
+    terminalShortcuts: normalizeTerminalShortcutBindings(DEFAULT_TERMINAL_SHORTCUTS),
   });
   const systemAccentColor = ref<string | null>(null);
   const loaded = ref(false);

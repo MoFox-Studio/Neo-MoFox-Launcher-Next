@@ -7,13 +7,15 @@ import SettingsAppearancePanel from '@/components/settings/SettingsAppearancePan
 import SettingsGeneralPanel from '@/components/settings/SettingsGeneralPanel.vue';
 import SettingsHomePanel from '@/components/settings/SettingsHomePanel.vue';
 import SettingsMigrationPanel from '@/components/settings/SettingsMigrationPanel.vue';
+import SettingsShortcutsPanel from '@/components/settings/SettingsShortcutsPanel.vue';
 
-type SettingsTab = 'appearance' | 'home' | 'general' | 'migration' | 'about';
+type SettingsTab = 'appearance' | 'home' | 'general' | 'shortcuts' | 'migration' | 'about';
 
 const SETTING_SECTIONS: { id: SettingsTab; label: string; description: string; icon: string }[] = [
   { id: 'appearance', label: '外观', description: '主题、颜色与语言', icon: 'palette' },
   { id: 'home', label: '主页', description: '小部件开关、排序与配置', icon: 'dashboard_customize' },
   { id: 'general', label: '通用', description: '目录、运行行为与日志', icon: 'tune' },
+  { id: 'shortcuts', label: '快捷键', description: '终端按键组合自定义', icon: 'keyboard' },
   {
     id: 'migration',
     label: '数据迁移',
@@ -67,6 +69,7 @@ useWindowTitle({ title: '设置', subtitle: '调整启动器的外观、行为�
       <SettingsAppearancePanel v-if="activeTab === 'appearance'" />
       <SettingsHomePanel v-else-if="activeTab === 'home'" />
       <SettingsGeneralPanel v-else-if="activeTab === 'general'" />
+      <SettingsShortcutsPanel v-else-if="activeTab === 'shortcuts'" />
       <SettingsMigrationPanel v-else-if="activeTab === 'migration'" />
       <SettingsAboutPanel v-else />
     </main>

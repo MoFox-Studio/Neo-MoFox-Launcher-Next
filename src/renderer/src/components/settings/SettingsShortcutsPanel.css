@@ -1,0 +1,53 @@
+/* 快捷键面板专属控件样式；卡片与设置行结构复用 settings-panel.css。 */
+
+/* 键帽按钮：与应用内 kbd 键帽提示一致的视觉（键帽底色 + 等宽字体）。 */
+.shortcut-key {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 124px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-small);
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--md-ref-typeface-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 未绑定时弱化展示，提示该快捷键已停用。 */
+.shortcut-key--empty {
+  border-style: dashed;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* 录制中：主色描边 + 轻微呼吸闪烁，提示等待按键。 */
+.shortcut-key--recording {
+  border-color: var(--md-sys-color-primary);
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-primary);
+  animation: shortcut-key-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes shortcut-key-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shortcut-key--recording {
+    animation: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .shortcut-key {
+    min-width: 104px;
+  }
+}

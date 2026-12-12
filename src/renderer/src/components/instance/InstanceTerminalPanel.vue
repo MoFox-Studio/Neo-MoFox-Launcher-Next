@@ -8,7 +8,9 @@ import type { Instance, InstanceTerminalDirKind } from '@shared/domain/instance'
 import type { TerminalShellOption } from '@shared/domain/terminal-shell';
 import { mofoxApi } from '@/services/mofox-api';
 import { useToast } from '@/composables/use-toast';
+import { useSettingsStore } from '@/stores/settings';
 import { createTerminalShortcutHandler } from '@/composables/use-terminal-shortcuts';
+import { formatTerminalKeyBinding } from '@shared/domain/terminal-shortcuts';
 import { createTerminalLinkHandler, openTerminalLink } from '@/composables/use-terminal-links';
 
 // 实例终端面板：内置交互式 shell，可在实例目录、虚拟环境目录与平台目录之间切换，
@@ -20,6 +22,28 @@ const props = defineProps<{
 }>();
 
 const { show: showToast } = useToast();
+const settingsStore = useSettingsStore();
+
+// 终端快捷键映射跟随设置实时变化：以 getter 传入，改键或清空后无需重建终端；
+// 设置未加载时映射为空，快捷键整体静默。
+const resolveShortcutBindings = () => settingsStore.settings.terminalShortcuts;
+
+/** 底部提示条：跟随设置实时展示已绑定的快捷键；未绑定的动作不展示。 */
+const shortcutHints = computed(() => {
+  const bindings = resolveShortcutBindings();
+  return [
+    { id: 'copy', label: formatTerminalKeyBinding(bindings.copy), text: '复制' },
+    { id: 'paste', label: formatTerminalKeyBinding(bindings.paste), text: '粘贴' },
+    { id: 'selectAll', label: formatTerminalKeyBinding(bindings.selectAll), text: '全选' },
+    { id: 'clear', label: formatTerminalKeyBinding(bindings.clear), text: '清屏' },
+  ].filter((hint) => hint.label);
+});
+
+/** 清屏按钮的悬浮说明：已绑定时附带当前组合。 */
+const clearTitle = computed(() => {
+  const label = formatTerminalKeyBinding(resolveShortcutBindings().clear);
+  return label ? `清屏（${label}）` : '清屏';
+});
 
 type SessionState = 'starting' | 'running' | 'exited';
 
@@ -228,15 +252,19 @@ function createTerminal(): boolean {
 
   // 终端快捷键：复制、粘贴、全选与清屏；动作结果通过轻提示反馈。
   terminal.attachCustomKeyEventHandler(
-    createTerminalShortcutHandler({
-      copy: () => void copySelection(),
-      paste: () => void pasteToTerminal(),
-      selectAll: () => {
-        terminal?.selectAll();
-        showToast('已全选终端内容，Ctrl+Shift+C 复制');
+    createTerminalShortcutHandler(
+      {
+        copy: () => void copySelection(),
+        paste: () => void pasteToTerminal(),
+        selectAll: () => {
+          terminal?.selectAll();
+          const copy = formatTerminalKeyBinding(resolveShortcutBindings().copy);
+          showToast(copy ? `已全选终端内容，${copy} 复制` : '已全选终端内容');
+        },
+        clear: () => clearScreen(),
       },
-      clear: () => clearScreen(),
-    }),
+      resolveShortcutBindings,
+    ),
   );
 
   terminal.onData((data) => {
@@ -298,8 +326,8 @@ onBeforeUnmount(() => {
           <button
             class="icon-btn state-layer"
             type="button"
-            title="清屏（Ctrl+Shift+K）"
-            aria-label="清屏（Ctrl+Shift+K）"
+            :title="clearTitle"
+            :aria-label="clearTitle"
             @click="clearScreen"
           >
             <span class="msr" aria-hidden="true">mop</span>
@@ -382,10 +410,11 @@ onBeforeUnmount(() => {
         </div>
 
         <p class="terminal-panel__hint">
-          <kbd>Ctrl+Shift+C</kbd> 复制 · <kbd>Ctrl+Shift+V</kbd> 粘贴 · <kbd>Ctrl+Shift+A</kbd> 全选
-          ·
-          <kbd>Ctrl+Shift+K</kbd>
-          清屏；切换目录或终端程序都会重启终端会话，实例虚拟环境始终处于激活状态。
+          <template v-for="(hint, index) in shortcutHints" :key="hint.id">
+            <kbd>{{ hint.label }}</kbd> {{ hint.text }}
+            <template v-if="index < shortcutHints.length - 1"> · </template>
+          </template>
+          切换目录或终端程序都会重启终端会话，实例虚拟环境始终处于激活状态。
         </p>
       </div>
     </div>

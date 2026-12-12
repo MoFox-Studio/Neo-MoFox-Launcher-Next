@@ -281,4 +281,71 @@ describe('SettingsService', () => {
       }),
     ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
   });
+
+  it('persists custom terminal shortcuts and refills missing actions with defaults', async () => {
+    const directory = await createTempDirectory();
+    const service = new SettingsService(directory);
+    const updated = await service.update({
+      terminalShortcuts: {
+        copy: { ctrl: true, shift: true, alt: true, meta: false, code: 'KeyY' },
+      },
+    });
+    expect(updated.terminalShortcuts.copy).toEqual({
+      ctrl: true,
+      shift: true,
+      alt: true,
+      meta: false,
+      code: 'KeyY',
+    });
+    // 补丁为记录级替换，未提及的动作回填初始组合。
+    expect(updated.terminalShortcuts.paste).toEqual(DEFAULT_SETTINGS.terminalShortcuts.paste);
+    // 再次加载时保留自定义组合。
+    const reloaded = await new SettingsService(directory).get();
+    expect(reloaded.terminalShortcuts.copy).toEqual({
+      ctrl: true,
+      shift: true,
+      alt: true,
+      meta: false,
+      code: 'KeyY',
+    });
+    // 允许通过补丁将动作清空为未绑定（显式 null 不回填默认值）。
+    const unbound = await service.update({ terminalShortcuts: { copy: null } });
+    expect(unbound.terminalShortcuts.copy).toBeNull();
+    // 其他动作不受影响，保持上一次的初始组合。
+    expect(unbound.terminalShortcuts.paste).toEqual(DEFAULT_SETTINGS.terminalShortcuts.paste);
+  });
+
+  it('stores default-bound terminal shortcuts when the field is missing from storage', async () => {
+    const directory = await createTempDirectory();
+    await writeFile(
+      join(directory, 'launcher-settings.json'),
+      JSON.stringify({ themeMode: 'dark' }),
+      'utf8',
+    );
+    const service = new SettingsService(directory);
+    await expect(service.get()).resolves.toMatchObject({
+      terminalShortcuts: DEFAULT_SETTINGS.terminalShortcuts,
+    });
+  });
+
+  it('rejects terminal shortcut patches with unknown actions or invalid bindings', async () => {
+    const service = new SettingsService(await createTempDirectory());
+    await expect(
+      service.update({
+        terminalShortcuts: {
+          unknownAction: { ctrl: true, shift: false, alt: false, meta: false, code: 'KeyC' },
+        },
+      } as unknown as never),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(
+      service.update({ terminalShortcuts: { copy: { ctrl: 'yes' } } } as unknown as never),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    await expect(
+      service.update({
+        terminalShortcuts: {
+          copy: { ctrl: true, shift: false, alt: false, meta: false, code: '不合法' },
+        },
+      } as unknown as never),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+  });
 });

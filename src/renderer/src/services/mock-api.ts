@@ -32,6 +32,10 @@ import type {
 } from '@shared/domain/app-update';
 import type { HomeDocContent, HomeDocEntry, Quote, QuoteProviderId } from '@shared/domain/home';
 import { DEFAULT_HOME_SETTINGS, normalizeHomeSettings } from '@shared/domain/home';
+import {
+  DEFAULT_TERMINAL_SHORTCUTS,
+  normalizeTerminalShortcutBindings,
+} from '@shared/domain/terminal-shortcuts';
 import type {
   VenvInfo,
   VenvPackage,
@@ -158,6 +162,7 @@ let settings: LauncherSettings = {
   wallpaperOpacity: DEFAULT_WALLPAPER_OPACITY,
   oobeCompleted: demoStartsReady,
   home: normalizeHomeSettings(DEFAULT_HOME_SETTINGS),
+  terminalShortcuts: normalizeTerminalShortcutBindings(DEFAULT_TERMINAL_SHORTCUTS),
 };
 
 let maximized = false;
