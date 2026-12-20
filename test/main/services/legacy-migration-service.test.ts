@@ -31,6 +31,7 @@ function makeInstance(overrides: Partial<Instance>): Instance {
     venvDir: 'D:\\Bots\\x/.venv',
     platform: { id: 'napcat', installDir: 'D:\\Bots\\napcat', version: '1.0.0' },
     status: 'stopped',
+    health: 'healthy',
     createdAt: 1,
     lastStartedAt: null,
     autoStart: false,

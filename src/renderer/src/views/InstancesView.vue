@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import type { InstanceStatus } from '@shared/domain/instance';
+import type { Instance } from '@shared/domain/instance';
 import { useInstancesStore } from '@/stores/instances';
 import { useWindowTitle } from '@/composables/use-window-title';
 import InstanceCard from '@/components/instance/InstanceCard.vue';
@@ -32,11 +32,13 @@ onMounted(() => {
   }
 });
 
-function matchesFilter(status: InstanceStatus, filter: FilterKey): boolean {
+function matchesFilter(instance: Instance, filter: FilterKey): boolean {
   if (filter === 'all') return true;
-  if (filter === 'running') return status === 'running';
-  if (filter === 'stopped') return status === 'stopped';
-  return status === 'error';
+  const health = instance.health ?? 'healthy';
+  // 异常分类同时涵盖运行异常与健康状态损坏的实例。
+  if (filter === 'error') return instance.status === 'error' || health === 'broken';
+  if (filter === 'running') return instance.status === 'running';
+  return instance.status === 'stopped';
 }
 
 const filteredInstances = computed(() => {
@@ -44,7 +46,7 @@ const filteredInstances = computed(() => {
   return instancesStore.instances.filter((instance) => {
     const matchesKeyword =
       normalizedKeyword === '' || instance.name.toLowerCase().includes(normalizedKeyword);
-    return matchesKeyword && matchesFilter(instance.status, activeFilter.value);
+    return matchesKeyword && matchesFilter(instance, activeFilter.value);
   });
 });
 
@@ -59,8 +61,7 @@ const resultLabel = computed(() => {
 });
 
 function filterCount(filter: FilterKey): number {
-  return instancesStore.instances.filter((instance) => matchesFilter(instance.status, filter))
-    .length;
+  return instancesStore.instances.filter((instance) => matchesFilter(instance, filter)).length;
 }
 
 function onRefresh(): void {

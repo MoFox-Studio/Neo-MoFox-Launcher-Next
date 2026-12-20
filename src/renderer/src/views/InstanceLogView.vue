@@ -6,7 +6,11 @@ import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import '@xterm/xterm/css/xterm.css';
-import type { InstanceProcessSource, InstanceStatus } from '@shared/domain/instance';
+import type {
+  InstanceHealth,
+  InstanceProcessSource,
+  InstanceStatus,
+} from '@shared/domain/instance';
 import { useInstancesStore } from '@/stores/instances';
 import { useSettingsStore } from '@/stores/settings';
 import { mofoxApi } from '@/services/mofox-api';
@@ -35,6 +39,8 @@ const resolveShortcutBindings = () => settingsStore.settings.terminalShortcuts;
 const instanceId = computed(() => String(route.params.id ?? ''));
 const instance = computed(() => instancesStore.byId(instanceId.value));
 const status = computed<InstanceStatus>(() => instance.value?.status ?? 'stopped');
+const health = computed<InstanceHealth>(() => instance.value?.health ?? 'healthy');
+const isUnhealthy = computed(() => health.value !== 'healthy');
 const isBusy = computed(() => status.value === 'starting' || status.value === 'stopping');
 
 // 实例名称显示在窗口栏，跟随实例加载状态更新。
@@ -354,6 +360,7 @@ function formatUptime(ms: number): string {
 }
 
 async function onStart(): Promise<void> {
+  if (isUnhealthy.value) return;
   try {
     await instancesStore.start(instanceId.value);
   } catch (error) {
@@ -370,6 +377,7 @@ async function onStop(): Promise<void> {
 }
 
 async function onRestart(): Promise<void> {
+  if (isUnhealthy.value) return;
   try {
     await instancesStore.restart(instanceId.value);
   } catch (error) {
@@ -379,7 +387,7 @@ async function onRestart(): Promise<void> {
 
 async function onStartSource(source: InstanceProcessSource): Promise<void> {
   // 独立进程控制：只影响单个来源，失败时恢复按钮可用并提示原因。
-  if (processBusy[source]) return;
+  if (processBusy[source] || isUnhealthy.value) return;
   processBusy[source] = true;
   try {
     await instancesStore.startProcess(instanceId.value, source);
@@ -405,7 +413,7 @@ async function onStopSource(source: InstanceProcessSource): Promise<void> {
 }
 
 async function onRestartSource(source: InstanceProcessSource): Promise<void> {
-  if (processBusy[source]) return;
+  if (processBusy[source] || isUnhealthy.value) return;
   processBusy[source] = true;
   try {
     await instancesStore.restartProcess(instanceId.value, source);
@@ -573,7 +581,7 @@ function goBack(): void {
         </button>
 
         <div class="log-view__meta">
-          <StatusBadge :status="status" />
+          <StatusBadge :status="status" :health="health" />
           <span class="log-view__uptime" :title="`MoFox 运行时长`">
             <span class="msr log-view__uptime-icon" aria-hidden="true">schedule</span>
             {{ uptimes[activeTab] }}
@@ -589,7 +597,7 @@ function goBack(): void {
             v-if="!allProcessesRunning"
             class="btn btn--filled state-layer"
             type="button"
-            :disabled="isBusy"
+            :disabled="isBusy || isUnhealthy"
             @click="onStart"
           >
             <span class="msr btn__icon" aria-hidden="true">play_arrow</span>
@@ -599,7 +607,7 @@ function goBack(): void {
             v-if="anyProcessRunning"
             class="btn btn--tonal state-layer"
             type="button"
-            :disabled="isBusy"
+            :disabled="isBusy || isUnhealthy"
             @click="onRestart"
           >
             <span class="msr btn__icon" aria-hidden="true">restart_alt</span>
@@ -632,7 +640,7 @@ function goBack(): void {
               <button
                 class="btn btn--sm btn--tonal state-layer"
                 type="button"
-                :disabled="processBusy[source] || isBusy"
+                :disabled="processBusy[source] || isBusy || isUnhealthy"
                 @click="onRestartSource(source)"
               >
                 <span class="msr btn__icon" aria-hidden="true">restart_alt</span>
@@ -652,7 +660,7 @@ function goBack(): void {
               v-else
               class="btn btn--sm btn--filled state-layer"
               type="button"
-              :disabled="processBusy[source] || isBusy || !canStartSource(source)"
+              :disabled="processBusy[source] || isBusy || isUnhealthy || !canStartSource(source)"
               @click="onStartSource(source)"
             >
               <span class="msr btn__icon" aria-hidden="true">play_arrow</span>

@@ -595,4 +595,24 @@ describe('InstanceRepository', () => {
     await repository.update('ins-1', { extra: { isLike: false } });
     expect(await repository.list()).toEqual([{ ...created, extra: { isLike: false } }]);
   });
+
+  it('persists health updates and preserves interrupted updating state across reloads', async () => {
+    const directory = await createTempDirectory();
+    const repository = new InstanceRepository(directory);
+    const created = await repository.create({ id: 'ins-1', name: 'Test' });
+    expect(created.health).toBe('healthy');
+
+    await repository.update('ins-1', { health: 'updating' });
+    const reloaded = new InstanceRepository(directory);
+    expect((await reloaded.list())[0]?.health).toBe('updating');
+
+    await reloaded.update('ins-1', { health: 'broken' });
+    expect((await reloaded.list())[0]?.health).toBe('broken');
+  });
+
+  it('normalizes unknown health values back to healthy', () => {
+    expect(normalizeInstance({ id: 'ins-1', health: 'unknown' }).health).toBe('healthy');
+    expect(normalizeInstance({ id: 'ins-1', health: 'updating' }).health).toBe('updating');
+    expect(normalizeInstance({ id: 'ins-1', health: 'broken' }).health).toBe('broken');
+  });
 });

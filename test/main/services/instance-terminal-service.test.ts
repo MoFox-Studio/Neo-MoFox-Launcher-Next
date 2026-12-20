@@ -87,6 +87,7 @@ async function createInstance(overrides: Partial<Instance> = {}): Promise<Instan
     platform: { id: null, installDir: null, version: null },
     venvDir: '',
     status: 'stopped',
+    health: 'healthy',
     createdAt: 0,
     lastStartedAt: null,
     autoStart: false,
@@ -195,6 +196,18 @@ describe('InstanceTerminalService', () => {
 
     await expect(service.open('missing', 'mofox')).rejects.toThrow('未知实例: missing');
     expect(helper.spawns).toHaveLength(0);
+  });
+
+  it('rejects opening a terminal for a broken or updating instance', async () => {
+    for (const health of ['broken', 'updating'] as const) {
+      const instance = await createInstance({ health });
+      const { service, helper } = createService(instance);
+
+      await expect(service.open('one', 'mofox')).rejects.toMatchObject({
+        code: 'INVALID_STATE',
+      });
+      expect(helper.spawns).toHaveLength(0);
+    }
   });
 
   it('restarts the session when switching directories: kills the old session first', async () => {

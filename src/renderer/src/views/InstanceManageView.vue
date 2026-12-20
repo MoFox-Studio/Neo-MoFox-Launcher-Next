@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { BotPlatformMetadata } from '@shared/domain/bot-platform';
+import type { InstanceHealth } from '@shared/domain/instance';
 import { useInstancesStore } from '@/stores/instances';
 import { mofoxApi } from '@/services/mofox-api';
 import { useWindowTitle } from '@/composables/use-window-title';
@@ -21,6 +22,20 @@ const instancesStore = useInstancesStore();
 
 const instanceId = computed(() => String(route.params.id ?? ''));
 const instance = computed(() => instancesStore.byId(instanceId.value));
+const health = computed<InstanceHealth>(() => instance.value?.health ?? 'healthy');
+const isUnhealthy = computed(() => health.value !== 'healthy');
+/** 损坏或更新中断时禁用的管理分区：虚拟环境、终端与更新。 */
+const UNHEALTHY_DISABLED_TABS: ReadonlySet<ManageTab> = new Set(['venv', 'terminal', 'update']);
+
+function isTabDisabled(tab: ManageTab): boolean {
+  return isUnhealthy.value && UNHEALTHY_DISABLED_TABS.has(tab);
+}
+
+const healthBannerText = computed(() =>
+  health.value === 'broken'
+    ? '实例文件已损坏，启动、终端、虚拟环境与更新功能已禁用。请在「更多」中修复实例路径，修复后将自动恢复正常。'
+    : '实例上次更新被中断，相关功能已暂时禁用。请重启启动器并在弹窗中选择恢复原版本或放弃恢复。',
+);
 
 // 页面标题跟随实例名称与运行状态展示在窗口栏。
 useWindowTitle({ title: () => instance.value?.name ?? '实例管理', subtitle: '实例管理' });
@@ -39,6 +54,11 @@ const NAV_ITEMS: { id: ManageTab; label: string; description: string; icon: stri
 ];
 
 const activeTab = ref<ManageTab>('info');
+
+// 健康状态变为异常时，若当前停留在被禁用的分区，自动切换到可用的「更多」分区。
+watch([health, activeTab], ([nextHealth, tab]) => {
+  if (nextHealth !== 'healthy' && UNHEALTHY_DISABLED_TABS.has(tab)) activeTab.value = 'more';
+});
 
 const platforms = ref<BotPlatformMetadata[]>([]);
 // 轻提示走全局单例，面板内的操作反馈也直接调用它，无需逐层上报。
@@ -96,7 +116,9 @@ function returnToDashboard(): void {
           class="manage-sidebar__item state-layer"
           :class="{ 'manage-sidebar__item--active': activeTab === item.id }"
           type="button"
+          :disabled="isTabDisabled(item.id)"
           :aria-current="activeTab === item.id ? 'page' : undefined"
+          :title="isTabDisabled(item.id) ? '实例状态异常，暂时不可用' : undefined"
           @click="activeTab = item.id"
         >
           <span
@@ -127,6 +149,25 @@ function returnToDashboard(): void {
 
     <!-- 内容画布：按选中分区渲染对应独立面板 -->
     <main class="manage-content">
+      <div
+        v-if="instance && isUnhealthy"
+        class="manage-health-banner"
+        :class="`manage-health-banner--${health}`"
+        role="alert"
+      >
+        <span class="msr" aria-hidden="true">{{
+          health === 'broken' ? 'report' : 'system_update'
+        }}</span>
+        <p>{{ healthBannerText }}</p>
+        <button
+          v-if="health === 'broken' && activeTab !== 'more'"
+          class="manage-health-banner__action state-layer"
+          type="button"
+          @click="activeTab = 'more'"
+        >
+          前往修复
+        </button>
+      </div>
       <InstanceInfoPanel
         v-if="instance && activeTab === 'info'"
         :instance="instance"
@@ -255,6 +296,48 @@ function returnToDashboard(): void {
 .manage-sidebar__item--active {
   background: var(--md-sys-color-secondary-container);
   color: var(--md-sys-color-on-secondary-container);
+}
+
+.manage-sidebar__item:disabled {
+  opacity: 0.38;
+  cursor: default;
+  pointer-events: none;
+}
+
+.manage-health-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 824px;
+  margin: 0 auto 16px;
+  padding: 12px 16px;
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+  font: var(--md-sys-typescale-body-medium);
+}
+
+.manage-health-banner--updating {
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+.manage-health-banner p {
+  flex: 1;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.manage-health-banner__action {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-error);
+  color: var(--md-sys-color-on-error);
+  font: var(--md-sys-typescale-label-large);
+  cursor: pointer;
 }
 
 .manage-sidebar__action:hover {

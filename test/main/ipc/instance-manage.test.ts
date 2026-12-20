@@ -15,6 +15,7 @@ function createActions() {
       venvDir: 'D:\\Bot/.venv',
       platform: { id: 'test', installDir: 'D:\\Bot', version: '1' },
       status: 'stopped',
+      health: 'healthy',
       createdAt: 1,
       lastStartedAt: null,
       autoStart: false,

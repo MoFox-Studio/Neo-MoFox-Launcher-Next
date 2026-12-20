@@ -6,13 +6,14 @@ import type { DownloadProgress } from './domain/download';
 import type {
   Instance,
   InstanceFolderKind,
-  InstanceIntegrityIssue,
+  InstanceHealth,
   InstanceProcessSource,
   InstanceStats,
   InstanceRemovalMode,
   InstanceStatus,
   InstanceTerminalDirKind,
   EditableInstancePatch,
+  StartupCheckResult,
 } from './domain/instance';
 import type {
   InstallProgressEvent,
@@ -90,6 +91,8 @@ export const IPC_INVOKE_CHANNELS = {
   getInstanceStats: 'instances:stats',
   exportInstanceLogs: 'instances:export-logs',
   checkInstancesIntegrity: 'instances:integrity-check',
+  recoverInstanceUpdate: 'instances:recover-update',
+  dismissInstanceUpdate: 'instances:dismiss-update',
   startInstall: 'install:start',
   listInstallTasks: 'install:list',
   getInstallTask: 'install:get',
@@ -151,6 +154,7 @@ export const IPC_EVENT_CHANNELS = {
   'instance-terminal-data': 'event:instance-terminal-data',
   'instance-terminal-exited': 'event:instance-terminal-exited',
   'instance-status-changed': 'event:instance-status-changed',
+  'instance-health-changed': 'event:instance-health-changed',
   'window-maximize-changed': 'event:window-maximize-changed',
   'download-progress': 'event:download-progress',
   'oobe-progress': 'event:oobe-progress',
@@ -167,6 +171,7 @@ export interface MofoxEventMap {
   'instance-terminal-data': { instanceId: string; data: string };
   'instance-terminal-exited': { instanceId: string; exitCode: number };
   'instance-status-changed': { instanceId: string; status: InstanceStatus };
+  'instance-health-changed': { instanceId: string; health: InstanceHealth };
   'window-maximize-changed': boolean;
   'download-progress': DownloadProgress;
   'oobe-progress': OobeProgress;
@@ -227,8 +232,12 @@ export interface MofoxApi {
   getInstanceStats(instanceId: string): Promise<InstanceStats>;
   /** 导出完成后返回生成文件的绝对路径；用户取消保存时返回 null。 */
   exportInstanceLogs(instanceId: string, source: InstanceProcessSource): Promise<string | null>;
-  /** 校验全部实例的磁盘文件是否齐全，返回存在缺失项的实例列表。 */
-  checkInstancesIntegrity(): Promise<InstanceIntegrityIssue[]>;
+  /** 校验全部实例的磁盘文件是否齐全，并检测更新被中断的实例。 */
+  checkInstancesIntegrity(): Promise<StartupCheckResult>;
+  /** 恢复被中断更新遗留的原版本并重新核验实例健康状态。 */
+  recoverInstanceUpdate(instanceId: string): Promise<Instance>;
+  /** 放弃恢复被中断的更新：清理遗留缓存并重新核验实例健康状态。 */
+  dismissInstanceUpdate(instanceId: string): Promise<Instance>;
 
   /** 安装任务控制。 */
   startInstall(request: InstallRequest): Promise<string>;

@@ -46,6 +46,7 @@ function instanceFixture(id: string, venvDir: string): Instance {
     venvDir,
     platform: { id: null, installDir: null, version: null },
     status: 'stopped',
+    health: 'healthy',
     createdAt: 1,
     lastStartedAt: null,
     autoStart: false,
@@ -460,5 +461,18 @@ describe('VenvService', () => {
 
     await expect(service.install('nope', 'napcat')).rejects.toThrow('未知实例');
     await expect(service.install('ins-1', '  ')).rejects.toThrow('包名不能为空');
+  });
+
+  it('rejects venv operations for broken or updating instances', async () => {
+    for (const health of ['broken', 'updating'] as const) {
+      const instance = { ...instanceFixture('ins-1', '/bots/mofox/.venv'), health };
+      const { service, runner } = createService({ instances: [instance] });
+
+      await expect(service.getVenvInfo('ins-1')).rejects.toMatchObject({ code: 'INVALID_STATE' });
+      await expect(service.install('ins-1', 'napcat')).rejects.toMatchObject({
+        code: 'INVALID_STATE',
+      });
+      expect(runner).not.toHaveBeenCalled();
+    }
   });
 });

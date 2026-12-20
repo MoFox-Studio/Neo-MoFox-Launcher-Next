@@ -44,6 +44,8 @@ export class InstanceManageService {
     private readonly platforms: { get(platformId: string): BotPlatform },
     private readonly removePath: (path: string) => Promise<void>,
     private readonly openPath: (path: string) => Promise<void>,
+    /** 修改配置后重新核验健康状态；缺省时保持仓库原值（测试替身可不提供）。 */
+    private readonly integrity?: { refreshHealth(instanceId: string): Promise<Instance> },
   ) {}
 
   /**
@@ -172,8 +174,10 @@ export class InstanceManageService {
       validated = { ...validated, platform: { ...patch.platform, installDir: platformDir } };
     }
     const updated = await this.repository.update(instanceId, validated);
+    // 修改路径后即时复查该实例，修复完好时自动从 broken 恢复为 healthy。
+    const refreshed = this.integrity ? await this.integrity.refreshHealth(instanceId) : updated;
     console.info(`[manage] 实例已更新：${instanceId} 字段=${Object.keys(validated).join(', ')}`);
-    return updated;
+    return refreshed;
   }
 
   /**

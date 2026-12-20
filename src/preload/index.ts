@@ -75,6 +75,10 @@ export function createMofoxApi(ipc: IpcRendererBridge): MofoxApi {
     exportInstanceLogs: (instanceId, source) =>
       invoke(IPC_INVOKE_CHANNELS.exportInstanceLogs, instanceId, source),
     checkInstancesIntegrity: () => invoke(IPC_INVOKE_CHANNELS.checkInstancesIntegrity),
+    recoverInstanceUpdate: (instanceId) =>
+      invoke(IPC_INVOKE_CHANNELS.recoverInstanceUpdate, instanceId),
+    dismissInstanceUpdate: (instanceId) =>
+      invoke(IPC_INVOKE_CHANNELS.dismissInstanceUpdate, instanceId),
     startInstall: (request) => invoke(IPC_INVOKE_CHANNELS.startInstall, request),
     listInstallTasks: () => invoke(IPC_INVOKE_CHANNELS.listInstallTasks),
     getInstallTask: (taskId) => invoke(IPC_INVOKE_CHANNELS.getInstallTask, taskId),

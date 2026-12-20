@@ -175,6 +175,7 @@ describe('ManualImportService', () => {
           venvDir: `${resolve(mofoxDirectory)}/.venv`,
           platform: { id: null, installDir: null, version: null, metadata: null },
           status: 'stopped' as const,
+          health: 'healthy' as const,
           createdAt: 1,
           lastStartedAt: null,
           autoStart: false,

@@ -1,11 +1,11 @@
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import type { Instance } from '../../../src/shared/domain/instance';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Instance, UpdateInstancePatch } from '../../../src/shared/domain/instance';
 import type { BotPlatform } from '../../../src/shared/domain/bot-platform';
 import { InstanceIntegrityService } from '../../../src/main/services/instance-integrity-service';
 
-/** 覆盖主程序目录缺失、平台入口不可解析及正常实例不误报的启动完整性校验。 */
+/** 覆盖主程序目录缺失、平台入口不可解析、更新中断恢复与健康状态持久化的启动检查。 */
 const temporaryDirectories: string[] = [];
 
 async function createTemporaryDirectory(): Promise<string> {
@@ -78,11 +78,16 @@ function createPlatformResolver(platforms: BotPlatform[] = []): {
 function createService(
   instances: Instance[],
   platforms: BotPlatform[] = [],
-): InstanceIntegrityService {
-  return new InstanceIntegrityService(
-    { list: async () => instances.map((instance) => ({ ...instance })) },
-    createPlatformResolver(platforms),
-  );
+): InstanceIntegrityService & { instances: Instance[] } {
+  const list = async () => instances.map((instance) => ({ ...instance }));
+  const update = vi.fn(async (instanceId: string, patch: UpdateInstancePatch) => {
+    const target = instances.find((instance) => instance.id === instanceId);
+    if (!target) throw new Error(`unknown instance ${instanceId}`);
+    Object.assign(target, patch);
+    return { ...target };
+  });
+  const service = new InstanceIntegrityService({ list, update }, createPlatformResolver(platforms));
+  return Object.assign(service, { instances });
 }
 
 afterEach(async () => {
@@ -105,27 +110,31 @@ describe('InstanceIntegrityService', () => {
 
     await expect(
       createService([instance], [createFakePlatform('test', 'Test')]).check(),
-    ).resolves.toEqual([]);
+    ).resolves.toEqual({ broken: [], interrupted: [] });
   });
 
-  it('flags a missing main.py in the MoFox directory', async () => {
+  it('flags a missing main.py in the MoFox directory and persists broken', async () => {
     const root = await createTemporaryDirectory();
     const mofox = await createMofoxDirectory(root);
     const instance: Instance = createInstance({ mofoxInstallDir: mofox });
     await rm(join(mofox, 'main.py'));
 
-    await expect(createService([instance]).check()).resolves.toEqual([
-      { instanceId: 'one', name: 'One', problems: ['mofox'] },
-    ]);
+    const service = createService([instance]);
+    await expect(service.check()).resolves.toEqual({
+      broken: [{ instanceId: 'one', name: 'One', problems: ['mofox'] }],
+      interrupted: [],
+    });
+    expect(instance.health).toBe('broken');
   });
 
   it('flags a missing MoFox directory', async () => {
     const root = await createTemporaryDirectory();
     const instance: Instance = createInstance({ mofoxInstallDir: join(root, 'missing') });
 
-    await expect(createService([instance]).check()).resolves.toEqual([
-      { instanceId: 'one', name: 'One', problems: ['mofox'] },
-    ]);
+    await expect(createService([instance]).check()).resolves.toEqual({
+      broken: [{ instanceId: 'one', name: 'One', problems: ['mofox'] }],
+      interrupted: [],
+    });
   });
 
   it('flags a configured platform whose entry cannot be resolved', async () => {
@@ -140,7 +149,10 @@ describe('InstanceIntegrityService', () => {
 
     await expect(
       createService([instance], [createFakePlatform('test', 'Test')]).check(),
-    ).resolves.toEqual([{ instanceId: 'one', name: 'One', problems: ['platform'] }]);
+    ).resolves.toEqual({
+      broken: [{ instanceId: 'one', name: 'One', problems: ['platform'] }],
+      interrupted: [],
+    });
   });
 
   it('does not flag an instance without a configured platform', async () => {
@@ -148,7 +160,10 @@ describe('InstanceIntegrityService', () => {
     const mofox = await createMofoxDirectory(root);
     const instance: Instance = createInstance({ mofoxInstallDir: mofox });
 
-    await expect(createService([instance]).check()).resolves.toEqual([]);
+    await expect(createService([instance]).check()).resolves.toEqual({
+      broken: [],
+      interrupted: [],
+    });
   });
 
   it('does not flag an instance without a MoFox directory configured', async () => {
@@ -162,7 +177,7 @@ describe('InstanceIntegrityService', () => {
 
     await expect(
       createService([instance], [createFakePlatform('test', 'Test')]).check(),
-    ).resolves.toEqual([]);
+    ).resolves.toEqual({ broken: [], interrupted: [] });
   });
 
   it('collects issues across multiple instances', async () => {
@@ -178,9 +193,117 @@ describe('InstanceIntegrityService', () => {
       mofoxInstallDir: join(root, 'broken-missing'),
     });
 
-    await expect(createService([complete, broken]).check()).resolves.toEqual([
-      { instanceId: 'broken', name: 'Broken', problems: ['mofox'] },
-    ]);
+    await expect(createService([complete, broken]).check()).resolves.toEqual({
+      broken: [{ instanceId: 'broken', name: 'Broken', problems: ['mofox'] }],
+      interrupted: [],
+    });
+  });
+
+  it('restores a previously broken instance back to healthy when files are intact', async () => {
+    const root = await createTemporaryDirectory();
+    const mofox = await createMofoxDirectory(root);
+    const instance: Instance = createInstance({ mofoxInstallDir: mofox, health: 'broken' });
+
+    const service = createService([instance]);
+    await expect(service.check()).resolves.toEqual({ broken: [], interrupted: [] });
+    expect(instance.health).toBe('healthy');
+  });
+
+  it('reports an updating instance as interrupted with a recoverable backup', async () => {
+    const root = await createTemporaryDirectory();
+    const mofox = await createMofoxDirectory(root);
+    const platformDir = join(root, 'platform');
+    const backup = join(root, '.update-cache-stale', 'existing', 'config');
+    await mkdir(backup, { recursive: true });
+    await writeFile(join(backup, 'onebot.json'), '{"recovered":true}');
+    const instance: Instance = createInstance({
+      mofoxInstallDir: mofox,
+      platform: { id: 'test', installDir: platformDir, version: '1' },
+      health: 'updating',
+    });
+
+    const service = createService([instance], [createFakePlatform('test', 'Test')]);
+    await expect(service.check()).resolves.toEqual({
+      broken: [],
+      interrupted: [{ instanceId: 'one', name: 'One', recoverable: true }],
+    });
+    // 更新中断标记保持到用户处理。
+    expect(instance.health).toBe('updating');
+  });
+
+  it('reports an updating instance without backup as non-recoverable', async () => {
+    const root = await createTemporaryDirectory();
+    const mofox = await createMofoxDirectory(root);
+    const platformDir = await createPlatformDirectory(root, 'platform');
+    const instance: Instance = createInstance({
+      mofoxInstallDir: mofox,
+      platform: { id: 'test', installDir: platformDir, version: '1' },
+      health: 'updating',
+    });
+
+    await expect(
+      createService([instance], [createFakePlatform('test', 'Test')]).check(),
+    ).resolves.toEqual({
+      broken: [],
+      interrupted: [{ instanceId: 'one', name: 'One', recoverable: false }],
+    });
+  });
+
+  it('recoverInterrupted restores the backup and marks the instance healthy', async () => {
+    const root = await createTemporaryDirectory();
+    const mofox = await createMofoxDirectory(root);
+    const platformDir = join(root, 'platform');
+    const backup = join(root, '.update-cache-stale', 'existing');
+    await mkdir(join(backup, 'config'), { recursive: true });
+    await writeFile(join(backup, 'config', 'onebot.json'), '{"recovered":true}');
+    await writeFile(join(backup, 'index.mjs'), 'export {}');
+    const instance: Instance = createInstance({
+      mofoxInstallDir: mofox,
+      platform: { id: 'test', installDir: platformDir, version: '1' },
+      health: 'updating',
+    });
+
+    const service = createService([instance], [createFakePlatform('test', 'Test')]);
+    const updated = await service.recoverInterrupted('one');
+
+    expect(updated.health).toBe('healthy');
+    expect(await readFile(join(platformDir, 'config', 'onebot.json'), 'utf8')).toBe(
+      '{"recovered":true}',
+    );
+    const leftovers = (await readdir(root)).filter((name) => name.startsWith('.update-cache-'));
+    expect(leftovers).toEqual([]);
+  });
+
+  it('dismissInterrupted cleans cache and marks a missing platform as broken', async () => {
+    const root = await createTemporaryDirectory();
+    const mofox = await createMofoxDirectory(root);
+    const platformDir = join(root, 'platform');
+    const cache = join(root, '.update-cache-stale');
+    await mkdir(join(cache, 'existing'), { recursive: true });
+    const instance: Instance = createInstance({
+      mofoxInstallDir: mofox,
+      platform: { id: 'test', installDir: platformDir, version: '1' },
+      health: 'updating',
+    });
+
+    const service = createService([instance], [createFakePlatform('test', 'Test')]);
+    const updated = await service.dismissInterrupted('one');
+
+    expect(updated.health).toBe('broken');
+    const leftovers = (await readdir(root)).filter((name) => name.startsWith('.update-cache-'));
+    expect(leftovers).toEqual([]);
+  });
+
+  it('refreshHealth restores healthy after the path is repaired', async () => {
+    const root = await createTemporaryDirectory();
+    const mofox = await createMofoxDirectory(root);
+    const instance: Instance = createInstance({ mofoxInstallDir: mofox, health: 'broken' });
+
+    const service = createService([instance]);
+    const updated = await service.refreshHealth('one');
+
+    expect(updated.health).toBe('healthy');
+    expect(instance.health).toBe('healthy');
   });
 });
 
@@ -192,6 +315,7 @@ function createInstance(overrides: Partial<Instance> = {}): Instance {
     venvDir: 'D:\\Bot/.venv',
     platform: { id: null, installDir: null, version: null },
     status: 'stopped',
+    health: 'healthy',
     createdAt: 1,
     lastStartedAt: null,
     autoStart: false,

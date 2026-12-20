@@ -7,6 +7,7 @@ import type { ProcessIdentity } from '../utils/process-helper';
 import { isWindows, venvPythonOf } from '../utils/platform-helper';
 import { detectTerminalShells } from '../utils/terminal-shells';
 import { requireDirectory } from '../utils/path-inspection';
+import { assertInstanceOperable } from '../utils/instance-health';
 
 /**
  * 终端服务依赖的最小进程管理能力；生产环境由主进程的 ProcessHelper 提供，
@@ -104,6 +105,7 @@ export class InstanceTerminalService {
     options?: TerminalSessionOptions,
   ): Promise<{ cwd: string }> {
     const instance = await this.find(instanceId);
+    assertInstanceOperable(instance, '打开终端');
     const cwd = await resolveWorkingDir(instance, kind);
     const shell = await this.resolveSessionShell(options?.shellId);
     const key = this.key(instanceId);

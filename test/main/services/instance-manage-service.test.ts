@@ -597,6 +597,27 @@ describe('InstanceManageService', () => {
     expect(updated.name).toBe('Renamed');
   });
 
+  it('refreshes integrity after updating and returns the restored health', async () => {
+    const instance = { ...createInstance(), health: 'broken' as const };
+    const repository = createRepository(instance);
+    const refreshed = { ...instance, mofoxInstallDir: 'D:\\Bot2', health: 'healthy' as const };
+    repository.update.mockResolvedValue({ ...instance, mofoxInstallDir: 'D:\\Bot2' });
+    const integrity = { refreshHealth: vi.fn(async () => refreshed) };
+    const service = new InstanceManageService(
+      createRuntime(),
+      repository,
+      createPlatformResolver(),
+      vi.fn(async () => undefined),
+      vi.fn(async () => undefined),
+      integrity,
+    );
+
+    const updated = await service.update('one', { name: 'Renamed' });
+
+    expect(integrity.refreshHealth).toHaveBeenCalledWith('one');
+    expect(updated.health).toBe('healthy');
+  });
+
   it('validates the MoFox directory and main.py before persisting', async () => {
     const root = await createTemporaryDirectory();
     const instance = createInstance();
@@ -660,6 +681,7 @@ function createInstance(): Instance {
     venvDir: 'D:\\Bot/.venv',
     platform: { id: 'test', installDir: 'D:\\Bot', version: '1' },
     status: 'stopped',
+    health: 'healthy',
     createdAt: 1,
     lastStartedAt: null,
     autoStart: false,

@@ -26,7 +26,9 @@ const counts = computed<Record<HomeMetricId, number>>(() => {
     total: instances.length,
     favorites: instances.filter((instance) => instance.extra?.isLike === true).length,
     running: instances.filter((instance) => instance.status === 'running').length,
-    error: instances.filter((instance) => instance.status === 'error').length,
+    error: instances.filter(
+      (instance) => instance.status === 'error' || instance.health === 'broken',
+    ).length,
     platforms: new Set(instances.map((instance) => instance.platform?.id).filter(Boolean)).size,
   };
 });

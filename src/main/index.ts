@@ -466,6 +466,8 @@ if (!hasSingleInstanceLock) {
           send(IPC_EVENT_CHANNELS['instance-status-changed'], { instanceId, status }),
         ptyData: (instanceId, source, data) =>
           send(IPC_EVENT_CHANNELS['instance-pty-data'], { instanceId, source, data }),
+        healthChanged: (instanceId, health) =>
+          send(IPC_EVENT_CHANNELS['instance-health-changed'], { instanceId, health }),
       },
       processHelper,
       async (fileName, content) => {
@@ -486,12 +488,14 @@ if (!hasSingleInstanceLock) {
         return filePath;
       },
     );
+    const integrity = new InstanceIntegrityService(instances, platforms);
     const manage = new InstanceManageService(
       runtime,
       instances,
       platforms,
       removePathSafe,
       (path) => openLocalPath(shell.openPath, path),
+      integrity,
     );
     registerInstanceIpc(ipcMain, {
       start: (instanceId) => runtime.start(instanceId),
@@ -528,7 +532,9 @@ if (!hasSingleInstanceLock) {
       close: (instanceId) => terminals.close(instanceId),
     });
     registerIntegrityIpc(ipcMain, {
-      check: () => new InstanceIntegrityService(instances, platforms).check(),
+      check: () => integrity.check(),
+      recover: (instanceId) => integrity.recoverInterrupted(instanceId),
+      dismiss: (instanceId) => integrity.dismissInterrupted(instanceId),
     });
     const updates = new InstanceUpdateService(
       instances,
@@ -537,6 +543,8 @@ if (!hasSingleInstanceLock) {
       runtime,
       {
         progress: (event) => send(IPC_EVENT_CHANNELS['update-progress'], event),
+        healthChanged: (instanceId, health) =>
+          send(IPC_EVENT_CHANNELS['instance-health-changed'], { instanceId, health }),
       },
       (level, message) => {
         void logger.log('update', level, message);

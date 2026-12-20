@@ -48,6 +48,8 @@ describe('createMofoxApi', () => {
     await api.getInstanceStats('instance-1');
     await api.exportInstanceLogs('instance-1', 'mofox');
     await api.checkInstancesIntegrity();
+    await api.recoverInstanceUpdate('instance-1');
+    await api.dismissInstanceUpdate('instance-1');
     await api.startInstall({
       instanceName: 'Test',
       platformId: 'napcat',

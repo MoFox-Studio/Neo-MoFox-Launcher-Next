@@ -15,6 +15,10 @@ const emit = defineEmits<{
   manage: [id: string];
 }>();
 
+const health = computed(() => props.instance.health ?? 'healthy');
+const isBroken = computed(() => health.value === 'broken');
+const isUpdating = computed(() => health.value === 'updating');
+const isUnhealthy = computed(() => health.value !== 'healthy');
 const isRunning = computed(() => props.instance.status === 'running');
 const isBusy = computed(
   () => props.instance.status === 'starting' || props.instance.status === 'stopping',
@@ -31,17 +35,21 @@ const platformName = computed(() => {
 const platformVersion = computed(() => platform.value?.version?.replace(/^v/i, '') ?? '');
 const installPath = computed(() => props.instance.mofoxInstallDir);
 const primaryLabel = computed(() => {
+  if (isBroken.value) return '实例已损坏';
+  if (isUpdating.value) return '更新中';
   if (props.instance.status === 'starting') return '正在启动';
   if (props.instance.status === 'stopping') return '正在停止';
   return isRunning.value ? '停止实例' : '启动实例';
 });
 const primaryIcon = computed(() => {
+  if (isBroken.value) return 'report';
+  if (isUpdating.value) return 'system_update';
   if (isBusy.value) return 'progress_activity';
   return isRunning.value ? 'stop' : 'play_arrow';
 });
 
 function onPrimaryAction(): void {
-  if (isBusy.value) return;
+  if (isBusy.value || isUnhealthy.value) return;
   if (isRunning.value) emit('stop', props.instance.id);
   else emit('start', props.instance.id);
 }
@@ -56,6 +64,7 @@ const restartConfirming = ref(false);
 
 function confirmRestart(): void {
   restartConfirming.value = false;
+  if (isUnhealthy.value) return;
   emit('restart', props.instance.id);
 }
 </script>
@@ -67,6 +76,8 @@ function confirmRestart(): void {
       'instance-card--running': isRunning,
       'instance-card--busy': isBusy,
       'instance-card--error': instance.status === 'error',
+      'instance-card--broken': isBroken,
+      'instance-card--updating': isUpdating,
     }"
     title="点击卡片查看日志"
     @click="onCardClick"
@@ -90,7 +101,7 @@ function confirmRestart(): void {
           {{ platformName }}<template v-if="platformVersion"> · v{{ platformVersion }}</template>
         </span>
       </div>
-      <StatusBadge :status="instance.status" />
+      <StatusBadge :status="instance.status" :health="instance.health" />
     </header>
 
     <div class="instance-card__details">
@@ -110,10 +121,21 @@ function confirmRestart(): void {
         type="button"
         class="instance-card__primary state-layer"
         :class="{ 'instance-card__primary--stop': isRunning }"
-        :disabled="isBusy"
+        :disabled="isBusy || isUnhealthy"
+        :title="
+          isBroken
+            ? '实例已损坏，请前往实例管理修复路径'
+            : isUpdating
+              ? '实例上次更新被中断，请重启启动器处理'
+              : undefined
+        "
         @click.stop="onPrimaryAction"
       >
-        <span class="msr" :class="{ 'instance-card__spin': isBusy }" aria-hidden="true">
+        <span
+          class="msr"
+          :class="{ 'instance-card__spin': isBusy || isUpdating }"
+          aria-hidden="true"
+        >
           {{ primaryIcon }}
         </span>
         {{ primaryLabel }}
@@ -126,7 +148,7 @@ function confirmRestart(): void {
           type="button"
           title="重启"
           aria-label="重启实例"
-          :disabled="isBusy"
+          :disabled="isBusy || isUnhealthy"
           @click.stop="restartConfirming = true"
         >
           <span class="msr" aria-hidden="true">restart_alt</span>
@@ -219,6 +241,16 @@ function confirmRestart(): void {
 .instance-card--error .instance-card__mark {
   background: var(--md-sys-color-error-container);
   color: var(--md-sys-color-on-error-container);
+}
+
+.instance-card--broken .instance-card__mark {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.instance-card--updating .instance-card__mark {
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
 }
 
 .instance-card__mark .msr {

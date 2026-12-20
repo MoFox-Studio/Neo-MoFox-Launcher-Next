@@ -12,6 +12,8 @@ import type { PlatformRegistry } from '../platforms/registry';
 import { ProcessHelper, type ProcessIdentity } from '../utils/process-helper';
 import { KeyedOperationLock } from '../utils/keyed-operation-lock';
 import { venvPythonOf } from '../utils/platform-helper';
+import { assertInstanceOperable } from '../utils/instance-health';
+import { isPlatformInstallDir, isValidMofoxInstallDir } from './common-service';
 import type { UpdateInstancePatch } from '../../shared/domain/instance';
 
 /**
@@ -21,6 +23,8 @@ import type { UpdateInstancePatch } from '../../shared/domain/instance';
 export interface InstanceRuntimeEvents {
   statusChanged: (instanceId: string, status: InstanceStatus) => void;
   ptyData: (instanceId: string, source: InstanceProcessSource, data: string) => void;
+  /** 启动前完整性复核发现缺失时通知渲染端刷新健康状态。 */
+  healthChanged?: (instanceId: string, health: 'healthy' | 'updating' | 'broken') => void;
 }
 
 export type WriteExport = (fileName: string, content: string) => Promise<string | null>;
@@ -81,6 +85,8 @@ export class InstanceRuntimeService {
 
   private async startUnlocked(instanceId: string): Promise<void> {
     const instance = await this.find(instanceId);
+    assertInstanceOperable(instance, '启动实例');
+    await this.ensureIntegrity(instance);
     const started: InstanceProcessSource[] = [];
     await this.saveStatus(instance, 'starting');
     try {
@@ -147,6 +153,8 @@ export class InstanceRuntimeService {
   ): Promise<void> {
     const instance = await this.find(instanceId);
     if (this.helper.has(this.key(instanceId, source))) return;
+    assertInstanceOperable(instance, source === 'mofox' ? '启动主程序进程' : '启动平台进程');
+    await this.ensureIntegrity(instance);
     const command = await this.resolveCommand(instance, source);
     if (!command) {
       throw new MofoxError(
@@ -274,6 +282,8 @@ export class InstanceRuntimeService {
    */
   async restart(instanceId: string): Promise<void> {
     await this.operations.runExclusive(instanceId, async () => {
+      const instance = await this.find(instanceId);
+      assertInstanceOperable(instance, '重启实例');
       await this.stopUnlocked(instanceId);
       await this.startUnlocked(instanceId);
     });
@@ -287,6 +297,8 @@ export class InstanceRuntimeService {
    */
   async restartSource(instanceId: string, source: InstanceProcessSource): Promise<void> {
     await this.operations.runExclusive(instanceId, async () => {
+      const instance = await this.find(instanceId);
+      assertInstanceOperable(instance, source === 'mofox' ? '重启主程序进程' : '重启平台进程');
       await this.stopSourceUnlocked(instanceId, source);
       await this.startSourceUnlocked(instanceId, source);
     });
@@ -425,6 +437,44 @@ export class InstanceRuntimeService {
   }
 
   // ── Command resolution ────────────────────────────────────────────
+
+  /**
+   * 启动前复核实例磁盘文件完整性；发现缺失时持久化为 `broken` 并拒绝启动。
+   *
+   * 与启动完整性检查保持同一判定语义：主程序目录存在且含 `main.py`，
+   * 已配置平台的启动入口可解析。虚拟环境不作为残缺判定。
+   *
+   * @param instance - 待启动实例。
+   * @throws {MofoxError} 存在缺失项时抛出 `INVALID_STATE`。
+   */
+  private async ensureIntegrity(instance: Instance): Promise<void> {
+    const missing: string[] = [];
+    const mofoxDir = instance.mofoxInstallDir?.trim();
+    if (mofoxDir && !(await isValidMofoxInstallDir(mofoxDir))) missing.push('主程序');
+    const platform = instance.platform;
+    if (
+      platform?.id &&
+      platform?.installDir &&
+      !(await isPlatformInstallDir(this.registry, platform.id, platform.installDir))
+    ) {
+      missing.push('平台');
+    }
+    if (missing.length === 0) return;
+    await this.repository
+      .update(instance.id, { health: 'broken' })
+      .then(() => this.events.healthChanged?.(instance.id, 'broken'))
+      .catch((error) =>
+        console.error(
+          `[runtime] 无法标记实例损坏：${instance.id}：${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        ),
+      );
+    throw new MofoxError(
+      'INVALID_STATE',
+      `实例「${instance.name}」${missing.join('、')}文件不完整，请先修复实例路径`,
+    );
+  }
 
   /**
    * 解析实例的启动命令集合。

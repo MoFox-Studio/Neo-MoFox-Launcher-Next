@@ -2,7 +2,7 @@
  * 实例仓库文件格式版本；每次字段或语义变更必须递增版本号，
  * 并在 `src/main/utils/instance-migrations.ts` 中提供从旧版本到新版本的一步迁移分支。
  */
-export const INSTANCES_VERSION = 10;
+export const INSTANCES_VERSION = 11;
 
 /** 实例仓库磁盘布局：版本号 + 规范化实例数组。 */
 export interface InstanceRepositoryFile {
@@ -12,6 +12,14 @@ export interface InstanceRepositoryFile {
 
 /** 实例生命周期状态；过渡状态用于阻止重复的启停操作。 */
 export type InstanceStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'error';
+
+/**
+ * 实例健康状态；与运行状态 {@link InstanceStatus} 正交，用于功能门禁与更新中断恢复。
+ * - `healthy`：正常
+ * - `updating`：更新任务进行中；进程崩溃后保留此值，供下次启动检测并恢复
+ * - `broken`：完整性检查未通过，仅允许修改路径、打开文件夹与删除
+ */
+export type InstanceHealth = 'healthy' | 'updating' | 'broken';
 
 /**
  * 单个平台适配器的已安装信息；字段缺省时统一为 `null`，保证对象结构完整覆盖全部字段。
@@ -48,6 +56,8 @@ export interface Instance {
   /** 虚拟环境（uv）目录绝对路径；默认推断为 `<mofoxInstallDir>/.venv`。 */
   venvDir: string;
   status: InstanceStatus;
+  /** 健康状态；由完整性检查与更新服务在内部写入，不属于普通配置字段。 */
+  health: InstanceHealth;
   createdAt: number;
   /** 最后一次成功启动的时间戳（毫秒）；从未启动过时为 `null`。 */
   lastStartedAt: number | null;
@@ -81,9 +91,10 @@ export interface EditableInstancePatch {
   extra?: InstanceExtra;
 }
 
-/** 仓库内部更新补丁；状态与最后启动时间仅供可信主进程服务写入。 */
+/** 仓库内部更新补丁；状态、健康与最后启动时间仅供可信主进程服务写入。 */
 export interface UpdateInstancePatch extends EditableInstancePatch {
   status?: InstanceStatus;
+  health?: InstanceHealth;
   lastStartedAt?: number | null;
 }
 
@@ -130,4 +141,18 @@ export interface InstanceIntegrityIssue {
   name: string;
   /** 缺失项集合；`mofox` = 主程序目录缺失或缺少 main.py，`platform` = 已配置平台但启动入口不可解析。 */
   problems: InstanceIntegrityProblem[];
+}
+
+/** 启动时检测到更新被中断的实例；存在可恢复的遗留备份时 `recoverable` 为 `true`。 */
+export interface UpdateInterruptedIssue {
+  instanceId: string;
+  name: string;
+  /** 平台安装目录缺失且存在可恢复的遗留备份时为 `true`。 */
+  recoverable: boolean;
+}
+
+/** 启动检查组合结果：损坏实例列表与更新中断实例列表。 */
+export interface StartupCheckResult {
+  broken: InstanceIntegrityIssue[];
+  interrupted: UpdateInterruptedIssue[];
 }

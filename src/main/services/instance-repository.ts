@@ -4,6 +4,7 @@ import {
   INSTANCES_VERSION,
   type CreateInstanceInput,
   type Instance,
+  type InstanceHealth,
   type InstanceRepositoryFile,
   type InstanceStatus,
   type InstalledPlatform,
@@ -118,6 +119,7 @@ export class InstanceRepository {
           ? { platform: normalizePlatformValue(patch.platform) }
           : {}),
         ...(patch.status !== undefined ? { status: patch.status } : {}),
+        ...(patch.health !== undefined ? { health: patch.health } : {}),
         ...(patch.lastStartedAt !== undefined ? { lastStartedAt: patch.lastStartedAt } : {}),
         ...(patch.autoStart !== undefined ? { autoStart: patch.autoStart } : {}),
         ...(patch.extra !== undefined ? { extra: { ...current.extra, ...patch.extra } } : {}),
@@ -289,6 +291,7 @@ function buildInstance(seed: {
   platform?: InstalledPlatform;
   venvDir?: string;
   status?: InstanceStatus;
+  health?: InstanceHealth;
   createdAt?: number;
   lastStartedAt?: number | null;
   autoStart?: boolean;

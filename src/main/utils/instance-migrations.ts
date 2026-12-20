@@ -3,6 +3,7 @@ import {
   INSTANCES_VERSION,
   type Instance,
   type InstanceExtra,
+  type InstanceHealth,
   type InstanceRepositoryFile,
   type InstalledPlatform,
 } from '../../shared/domain/instance';
@@ -27,6 +28,7 @@ export const DEFAULT_INSTANCE: Required<Omit<Instance, 'id'>> = {
   platform: { id: null, installDir: null, version: null, metadata: null },
   venvDir: '',
   status: 'stopped',
+  health: 'healthy',
   createdAt: 0,
   lastStartedAt: null,
   autoStart: false,
@@ -55,6 +57,7 @@ const MIGRATIONS: Readonly<Record<number, (file: VersionedFile) => VersionedFile
   7: migrateV7ToV8,
   8: migrateV8ToV9,
   9: migrateV9ToV10,
+  10: migrateV10ToV11,
 };
 
 /**
@@ -173,6 +176,7 @@ export function normalizeInstance(value: unknown): Instance {
     venvDir: inferVenvDir(firstString(value.venvDir), mofoxInstallDir),
     platform: resolvePlatform(value),
     status: value.status === 'error' ? 'error' : 'stopped',
+    health: normalizeHealth(value.health),
     createdAt,
     lastStartedAt: typeof value.lastStartedAt === 'number' ? value.lastStartedAt : null,
     autoStart: value.autoStart === true,
@@ -369,6 +373,21 @@ function migrateV9ToV10(file: VersionedFile): VersionedFile {
     return value;
   });
   return { version: 10, instances };
+}
+
+/**
+ * v10 → v11：新增健康状态 `health` 字段。
+ *
+ * 旧记录没有健康状态，统一补为 `healthy`；非法值在规范化阶段由
+ * {@link normalizeHealth} 兜底收敛为 `healthy`。
+ */
+function migrateV10ToV11(file: VersionedFile): VersionedFile {
+  const instances = file.instances.map((record) => {
+    const value = asRecord(record);
+    value.health = normalizeHealth(value.health);
+    return value;
+  });
+  return { version: 11, instances };
 }
 
 // ─── Legacy instance path migration ───────────────────────────────────────
@@ -574,6 +593,11 @@ function joinPath(parent: string, child: string): string {
 function normalizeExtra(value: unknown): InstanceExtra {
   if (!isRecord(value)) return { isLike: false };
   return { isLike: value.isLike === true };
+}
+
+/** 把任意输入收敛为合法的健康状态；缺失或未知值一律回退为 `healthy`。 */
+function normalizeHealth(value: unknown): InstanceHealth {
+  return value === 'updating' || value === 'broken' ? value : 'healthy';
 }
 
 // ─── 规范化辅助 ───────────────────────────────────────────────────────────

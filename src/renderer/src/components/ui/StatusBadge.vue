@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { InstanceStatus } from '@shared/domain/instance';
+import type { InstanceHealth, InstanceStatus } from '@shared/domain/instance';
 
-// 实例状态的统一文字与视觉标识。
+// 实例状态与健康状态的统一文字与视觉标识；非健康状态优先展示。
 interface Props {
   status: InstanceStatus;
+  health?: InstanceHealth;
 }
 
 const props = defineProps<Props>();
@@ -17,15 +18,32 @@ const STATUS_LABEL: Record<InstanceStatus, string> = {
   error: '异常',
 };
 
-// 状态变化时同步更新标签，并为启停中状态启用提示动画。
-const label = computed(() => STATUS_LABEL[props.status]);
-const isTransitioning = computed(() => props.status === 'starting' || props.status === 'stopping');
+const HEALTH_LABEL: Record<Exclude<InstanceHealth, 'healthy'>, string> = {
+  updating: '更新中',
+  broken: '已损坏',
+};
+
+// 健康状态非正常时覆盖运行状态标签，便于用户第一时间发现损坏或更新中断。
+const displayState = computed<InstanceStatus | Exclude<InstanceHealth, 'healthy'>>(() => {
+  const health = props.health ?? 'healthy';
+  return health === 'healthy' ? props.status : health;
+});
+const label = computed(() =>
+  displayState.value === 'updating' || displayState.value === 'broken'
+    ? HEALTH_LABEL[displayState.value]
+    : STATUS_LABEL[displayState.value],
+);
+// 状态变化时同步更新标签，并为启停中/更新中状态启用提示动画。
+const isTransitioning = computed(
+  () =>
+    props.status === 'starting' || props.status === 'stopping' || displayState.value === 'updating',
+);
 </script>
 
 <template>
   <span
     class="status-badge"
-    :class="[`status-badge--${status}`, { 'status-badge--pulsing': isTransitioning }]"
+    :class="[`status-badge--${displayState}`, { 'status-badge--pulsing': isTransitioning }]"
   >
     <!-- 状态色圆点与可读标签 -->
     <span class="status-badge__dot"></span>
@@ -69,12 +87,14 @@ const isTransitioning = computed(() => props.status === 'starting' || props.stat
 }
 
 .status-badge--starting,
-.status-badge--stopping {
+.status-badge--stopping,
+.status-badge--updating {
   background: color-mix(in srgb, var(--md-sys-color-tertiary) 12%, transparent);
   color: var(--md-sys-color-tertiary);
 }
 
-.status-badge--error {
+.status-badge--error,
+.status-badge--broken {
   background: color-mix(in srgb, var(--md-sys-color-error) 12%, transparent);
   color: var(--md-sys-color-error);
 }

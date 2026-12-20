@@ -15,6 +15,7 @@ import { execCommand } from '../utils/platform-helper';
 import { venvPythonOf } from '../utils/platform-helper';
 import type { ExecOptions, ExecResult } from '../utils/process-helper';
 import { KeyedOperationLock } from '../utils/keyed-operation-lock';
+import { assertInstanceOperable } from '../utils/instance-health';
 import type { InstanceRuntimeService } from './instance-runtime-service';
 
 /** uv 命令在指定 venv 上执行的最小仓库与镜像能力。 */
@@ -326,6 +327,7 @@ export class VenvService {
       (candidate) => candidate.id === instanceId,
     );
     if (!instance) throw new MofoxError('NOT_FOUND', `未知实例: ${instanceId}`);
+    assertInstanceOperable(instance, '管理虚拟环境');
     return instance;
   }
 

@@ -35,6 +35,7 @@ function makeInstance(root: string): Instance {
       metadata: { github: 'https://github.com/fork/snowluma' },
     },
     status: 'stopped',
+    health: 'healthy',
     createdAt: 1,
     lastStartedAt: null,
     autoStart: false,
@@ -49,7 +50,10 @@ function createService(
   const instance = makeInstance(root);
   const repository = {
     list: vi.fn(async () => [instance]),
-    update: vi.fn(async () => instance),
+    update: vi.fn(async (_instanceId: string, patch: Partial<Instance>) => {
+      Object.assign(instance, patch);
+      return { ...instance };
+    }),
   };
   // 平台桩：版本与更新信息由平台自身提供，getUpdateInfo 返回固定的 Release 样本。
   const platform = {
@@ -81,7 +85,7 @@ function createService(
         operation(),
     ),
   };
-  const events = { progress: vi.fn() };
+  const events = { progress: vi.fn(), healthChanged: vi.fn() };
   const service = new InstanceUpdateService(
     repository,
     registry as unknown as { get(platformId: string): never },
@@ -292,5 +296,38 @@ describe('InstanceUpdateService', () => {
     expect(info.installed).toBe(true);
     expect(info.currentVersion).toBe('v1.0.0');
     expect(info.releases[0].tag_name).toBe('v2.0.0');
+  });
+
+  it('marks the instance updating during a platform update and restores healthy afterwards', async () => {
+    const { service, repository, events, instance } = createService(root);
+    await service.updatePlatform('ins-1', 'v2.0.0');
+
+    expect(repository.update).toHaveBeenCalledWith('ins-1', { health: 'updating' });
+    expect(repository.update).toHaveBeenCalledWith('ins-1', { health: 'healthy' });
+    expect(events.healthChanged).toHaveBeenCalledWith('ins-1', 'updating');
+    expect(events.healthChanged).toHaveBeenLastCalledWith('ins-1', 'healthy');
+    expect(instance.health).toBe('healthy');
+  });
+
+  it('restores healthy after a failed update that rolls back successfully', async () => {
+    const { service, events, instance } = createService(root, {
+      update: async () => {
+        throw new Error('download failed');
+      },
+    });
+    await expect(service.updatePlatform('ins-1', 'v2.0.0')).rejects.toThrow('download failed');
+    expect(instance.health).toBe('healthy');
+    expect(events.healthChanged).toHaveBeenLastCalledWith('ins-1', 'healthy');
+  });
+
+  it('rejects update operations for broken or updating instances', async () => {
+    for (const health of ['broken', 'updating'] as const) {
+      const { service, repository, instance } = createService(root);
+      instance.health = health;
+      await expect(service.updatePlatform('ins-1', 'v2.0.0')).rejects.toMatchObject({
+        code: 'INVALID_STATE',
+      });
+      expect(repository.update).not.toHaveBeenCalled();
+    }
   });
 });

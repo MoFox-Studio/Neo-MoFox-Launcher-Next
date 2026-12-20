@@ -1,6 +1,12 @@
 /** 可跨进程传递且供界面分支处理的稳定错误码。 */
 export type MofoxErrorCode =
-  'INVALID_ARGUMENT' | 'NOT_FOUND' | 'CONFLICT' | 'IO_ERROR' | 'UNAVAILABLE' | 'INTERNAL';
+  | 'INVALID_ARGUMENT'
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'IO_ERROR'
+  | 'UNAVAILABLE'
+  | 'INVALID_STATE'
+  | 'INTERNAL';
 
 /** IPC 错误的 JSON 载荷；`details` 仅承载可序列化的诊断上下文。 */
 export interface MofoxErrorPayload {
@@ -91,6 +97,7 @@ function isMofoxErrorCode(value: unknown): value is MofoxErrorCode {
     value === 'CONFLICT' ||
     value === 'IO_ERROR' ||
     value === 'UNAVAILABLE' ||
+    value === 'INVALID_STATE' ||
     value === 'INTERNAL'
   );
 }

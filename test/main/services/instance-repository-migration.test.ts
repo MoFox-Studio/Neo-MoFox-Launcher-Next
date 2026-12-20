@@ -123,6 +123,7 @@ describe('InstanceRepository legacy migration', () => {
       expect.objectContaining({
         id: 'bot-1',
         mofoxInstallDir: 'D:\\Bots\\mofox-1',
+        health: 'healthy',
         platform: {
           id: 'napcat',
           installDir: 'D:\\Bots\\napcat',
@@ -209,6 +210,7 @@ describe('InstanceRepository legacy migration', () => {
             metadata: NAPCAT_DEFAULT_METADATA,
           },
           status: 'stopped',
+          health: 'healthy',
           createdAt: 123,
           lastStartedAt: null,
           autoStart: false,
@@ -257,6 +259,53 @@ describe('InstanceRepository legacy migration', () => {
     const reloaded = new InstanceRepository(directory, vi.fn());
     const second = await reloaded.list();
     expect(second).toEqual(first);
+    const persisted = JSON.parse(await readFile(instancesPath, 'utf8'));
+    expect(persisted.version).toBe(INSTANCES_VERSION);
+    expect(persisted.instances[0].health).toBe('healthy');
+  });
+
+  it('migrates v10 records to v11 by adding health while preserving interrupted updates', async () => {
+    const directory = await createTempDirectory();
+    const instancesPath = join(directory, 'instances.json');
+    await writeFile(
+      instancesPath,
+      JSON.stringify({
+        version: 10,
+        instances: [
+          {
+            id: 'healthy-one',
+            name: 'Healthy',
+            mofoxInstallDir: '/bots/healthy',
+            venvDir: '/bots/healthy/.venv',
+            platform: { id: null, installDir: null, version: null },
+            status: 'stopped',
+            createdAt: 1,
+            lastStartedAt: null,
+            autoStart: false,
+            extra: { isLike: false },
+          },
+          {
+            id: 'updating-one',
+            name: 'Updating',
+            mofoxInstallDir: '/bots/updating',
+            venvDir: '/bots/updating/.venv',
+            platform: { id: null, installDir: null, version: null },
+            status: 'stopped',
+            health: 'updating',
+            createdAt: 2,
+            lastStartedAt: null,
+            autoStart: false,
+            extra: { isLike: false },
+          },
+        ],
+      }),
+    );
+    const repository = new InstanceRepository(directory, vi.fn());
+
+    const loaded = await repository.list();
+    const byId = Object.fromEntries(loaded.map((instance) => [instance.id, instance]));
+    expect(byId['healthy-one']?.health).toBe('healthy');
+    expect(byId['updating-one']?.health).toBe('updating');
     const persisted = JSON.parse(await readFile(instancesPath, 'utf8'));
     expect(persisted.version).toBe(INSTANCES_VERSION);
   });

@@ -11,6 +11,7 @@ import AddInstanceDialog from '@/components/instance/AddInstanceDialog.vue';
 import IntegrityCheckDialog from '@/components/instance/IntegrityCheckDialog.vue';
 import { mofoxApi } from '@/services/mofox-api';
 import { useIntegrityStore } from '@/stores/integrity';
+import { useInstancesStore } from '@/stores/instances';
 import { useSettingsStore } from '@/stores/settings';
 import { useLauncherUpdate } from '@/composables/use-launcher-update';
 import { hasNativeBackdrop } from '@/utils/native-backdrop';
@@ -46,8 +47,10 @@ onMounted(async () => {
   nativeBackdrop.value = await hasNativeBackdrop();
   if (!settings.value.oobeCompleted) return;
   try {
-    const issues = await mofoxApi.checkInstancesIntegrity();
-    integrityStore.openWith(issues);
+    const result = await mofoxApi.checkInstancesIntegrity();
+    integrityStore.openWith(result);
+    // 启动检查会持久化健康状态，刷新列表让卡片与门禁即时生效。
+    await useInstancesStore().refresh();
   } catch {
     /* 校验失败不阻断启动，由用户手动在实例管理页处理 */
   }

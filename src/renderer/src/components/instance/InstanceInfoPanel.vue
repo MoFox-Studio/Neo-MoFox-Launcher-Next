@@ -215,7 +215,7 @@ function formatDate(value: number | null): string {
       </button>
       <div v-if="!editingName" class="manage-info__title">
         <h2 class="manage-info__name">{{ instance.name }}</h2>
-        <StatusBadge :status="instance.status" />
+        <StatusBadge :status="instance.status" :health="instance.health" />
         <button
           class="icon-btn state-layer manage-info__rename-trigger"
           type="button"
@@ -298,7 +298,7 @@ function formatDate(value: number | null): string {
             >{{ row.value }}</span
           >
         </div>
-        <StatusBadge v-if="row.badge" :status="instance.status" />
+        <StatusBadge v-if="row.badge" :status="instance.status" :health="instance.health" />
         <span v-else-if="row.trailing" class="info-item__value">{{ row.value }}</span>
         <span v-if="!row.badge" class="msr settings-item__copy" aria-hidden="true"
           >content_copy</span

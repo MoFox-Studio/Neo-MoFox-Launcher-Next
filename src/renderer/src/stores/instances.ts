@@ -25,6 +25,10 @@ export const useInstancesStore = defineStore('instances', () => {
     const ins = byId(instanceId);
     if (ins) ins.status = status;
   });
+  const unsubscribeHealth = mofoxApi.on('instance-health-changed', ({ instanceId, health }) => {
+    const ins = byId(instanceId);
+    if (ins) ins.health = health;
+  });
   const unsubscribePty = mofoxApi.on('instance-pty-data', ({ instanceId, source, data }) => {
     const key = `${instanceId}:${source}`;
     const output = `${logs.value[key] ?? ''}${stripAnsi(data)}`;
@@ -32,6 +36,7 @@ export const useInstancesStore = defineStore('instances', () => {
   });
   onScopeDispose(() => {
     unsubscribeStatus();
+    unsubscribeHealth();
     unsubscribePty();
   });
 

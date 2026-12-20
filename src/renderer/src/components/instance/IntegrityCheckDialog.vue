@@ -21,11 +21,13 @@ function isResolved(instanceId: string): boolean {
 }
 
 function resolvedLabel(instanceId: string): string {
-  return integrityStore.resolved.get(instanceId) === true ? '已删除' : '已保留';
+  return integrityStore.resolved.get(instanceId) ?? '';
 }
 
-// 剩余待处理数量用于页脚摘要与全部保留按钮的文案。
-const remainingCount = computed(() => integrityStore.issues.length);
+// 剩余待处理数量用于页脚摘要与批量按钮的显隐。
+const remainingCount = computed(
+  () => integrityStore.issues.length + integrityStore.interrupted.length,
+);
 
 // 删除是破坏性操作，作为高对比的警示按钮；保留维持现状。
 function onDelete(instanceId: string): void {
@@ -36,8 +38,20 @@ function onKeep(instanceId: string): void {
   void integrityStore.resolve(instanceId, false);
 }
 
-function onKeepAll(): void {
-  integrityStore.keepAll();
+function onRecover(instanceId: string): void {
+  void integrityStore.recoverUpdate(instanceId);
+}
+
+function onDismiss(instanceId: string): void {
+  void integrityStore.dismissUpdate(instanceId);
+}
+
+function onKeepAllBroken(): void {
+  integrityStore.keepAllBroken();
+}
+
+function onDismissAllInterrupted(): void {
+  void integrityStore.dismissAllInterrupted();
 }
 
 // 已处理完成的实例短暂展示确认效果后，再优雅移出列表并关闭弹窗。
@@ -67,7 +81,7 @@ onBeforeUnmount(() => {
 <template>
   <BaseDialog
     :open="integrityStore.open"
-    title="实例文件不完整"
+    title="实例状态检查"
     :dismissible="false"
     :width="560"
     :show-actions="false"
@@ -79,24 +93,26 @@ onBeforeUnmount(() => {
           <span class="msr integrity-dialog__badge-icon">warning</span>
         </span>
         <div class="integrity-dialog__head-text">
-          <h3 class="integrity-dialog__heading">检测到实例文件不完整</h3>
+          <h3 class="integrity-dialog__heading">检测到实例需要处理</h3>
           <p class="integrity-dialog__description">
-            以下 {{ remainingCount }} 个实例的安装文件已缺失，可能无法正常启动。请为每个实例选择
-            <strong>删除</strong> 或 <strong>保留</strong>。
+            以下
+            {{ remainingCount }}
+            个实例存在文件缺失或更新被中断的情况。请为每个实例选择对应的处理方式。
           </p>
         </div>
       </header>
 
-      <!-- 缺失实例列表：逐条决策，移除带过渡动画 -->
+      <!-- 待处理实例列表：逐条决策，移除带过渡动画 -->
       <TransitionGroup
         v-if="remainingCount > 0"
         name="integrity-item"
         tag="ul"
         class="integrity-dialog__list"
       >
+        <!-- 损坏实例：删除或保留 -->
         <li
           v-for="issue in integrityStore.issues"
-          :key="issue.instanceId"
+          :key="`broken:${issue.instanceId}`"
           class="integrity-dialog__item"
           :class="{
             'integrity-dialog__item--pending': isPending(issue.instanceId),
@@ -150,19 +166,119 @@ onBeforeUnmount(() => {
             <span class="msr">check</span>
           </div>
         </li>
+
+        <!-- 更新中断实例：恢复原版本 / 不恢复（无备份时仅确认） -->
+        <li
+          v-for="issue in integrityStore.interrupted"
+          :key="`interrupted:${issue.instanceId}`"
+          class="integrity-dialog__item"
+          :class="{
+            'integrity-dialog__item--pending': isPending(issue.instanceId),
+            'integrity-dialog__item--resolved': isResolved(issue.instanceId),
+          }"
+        >
+          <div class="integrity-dialog__item-text">
+            <span class="integrity-dialog__item-name">{{ issue.name }}</span>
+            <template v-if="isResolved(issue.instanceId)">
+              <span class="integrity-dialog__resolved-chip">
+                <span class="msr integrity-dialog__resolved-chip-icon" aria-hidden="true"
+                  >check</span
+                >
+                {{ resolvedLabel(issue.instanceId) }}
+              </span>
+            </template>
+            <div v-else class="integrity-dialog__chips">
+              <span class="integrity-dialog__chip integrity-dialog__chip--update">
+                <span class="msr integrity-dialog__chip-icon" aria-hidden="true"
+                  >system_update</span
+                >
+                更新被中断
+              </span>
+              <span
+                v-if="issue.recoverable"
+                class="integrity-dialog__chip integrity-dialog__chip--recover"
+              >
+                <span class="msr integrity-dialog__chip-icon" aria-hidden="true">restore</span>
+                可恢复原版本
+              </span>
+              <span v-else class="integrity-dialog__chip integrity-dialog__chip--ok">
+                <span class="msr integrity-dialog__chip-icon" aria-hidden="true">check_circle</span>
+                文件完好
+              </span>
+            </div>
+          </div>
+          <div v-if="!isResolved(issue.instanceId)" class="integrity-dialog__item-actions">
+            <template v-if="issue.recoverable">
+              <button
+                class="btn btn--text state-layer"
+                type="button"
+                :disabled="isPending(issue.instanceId)"
+                @click="onDismiss(issue.instanceId)"
+              >
+                不恢复
+              </button>
+              <button
+                class="btn btn--tonal state-layer"
+                type="button"
+                :disabled="isPending(issue.instanceId)"
+                @click="onRecover(issue.instanceId)"
+              >
+                <span
+                  v-if="isPending(issue.instanceId)"
+                  class="integrity-dialog__spinner"
+                  aria-hidden="true"
+                ></span>
+                <span v-else class="msr integrity-dialog__btn-icon" aria-hidden="true"
+                  >restore</span
+                >
+                恢复原版本
+              </button>
+            </template>
+            <button
+              v-else
+              class="btn btn--tonal state-layer"
+              type="button"
+              :disabled="isPending(issue.instanceId)"
+              @click="onDismiss(issue.instanceId)"
+            >
+              <span
+                v-if="isPending(issue.instanceId)"
+                class="integrity-dialog__spinner"
+                aria-hidden="true"
+              ></span>
+              <span v-else class="msr integrity-dialog__btn-icon" aria-hidden="true">check</span>
+              确认
+            </button>
+          </div>
+          <div v-else class="integrity-dialog__resolved-badge" aria-hidden="true">
+            <span class="msr">check</span>
+          </div>
+        </li>
       </TransitionGroup>
 
-      <!-- 页脚：剩余摘要 + 全部保留 -->
+      <!-- 页脚：剩余摘要 + 批量处理 -->
       <footer class="integrity-dialog__footer">
         <span class="integrity-dialog__footer-note"> 还有 {{ remainingCount }} 个实例待处理 </span>
-        <button
-          class="btn btn--text state-layer"
-          type="button"
-          :disabled="remainingCount === 0"
-          @click="onKeepAll"
-        >
-          全部保留
-        </button>
+        <div class="integrity-dialog__footer-actions">
+          <button
+            v-if="integrityStore.interrupted.length > 0"
+            class="btn btn--text state-layer"
+            type="button"
+            :disabled="remainingCount === 0"
+            @click="onDismissAllInterrupted"
+          >
+            全部不恢复
+          </button>
+          <button
+            v-if="integrityStore.issues.length > 0"
+            class="btn btn--text state-layer"
+            type="button"
+            :disabled="remainingCount === 0"
+            @click="onKeepAllBroken"
+          >
+            全部保留
+          </button>
+        </div>
       </footer>
     </div>
   </BaseDialog>
@@ -299,6 +415,21 @@ onBeforeUnmount(() => {
   font: var(--md-sys-typescale-label-small);
 }
 
+.integrity-dialog__chip--update {
+  background: color-mix(in srgb, var(--md-sys-color-tertiary) 14%, transparent);
+  color: var(--md-sys-color-tertiary);
+}
+
+.integrity-dialog__chip--recover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+  color: var(--md-sys-color-primary);
+}
+
+.integrity-dialog__chip--ok {
+  background: color-mix(in srgb, var(--md-sys-color-tertiary) 14%, transparent);
+  color: var(--md-sys-color-tertiary);
+}
+
 .integrity-dialog__chip-icon {
   font-size: 14px;
 }
@@ -354,7 +485,7 @@ onBeforeUnmount(() => {
   }
 }
 
-/* 页脚：摘要与全部保留 */
+/* 页脚：摘要与批量处理 */
 .integrity-dialog__footer {
   display: flex;
   align-items: center;
@@ -369,7 +500,13 @@ onBeforeUnmount(() => {
   font: var(--md-sys-typescale-body-small);
 }
 
-/* 删除按钮的进度指示 */
+.integrity-dialog__footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 操作按钮的进度指示 */
 .integrity-dialog__spinner {
   width: 14px;
   height: 14px;
@@ -434,6 +571,11 @@ onBeforeUnmount(() => {
 .btn--danger {
   background: var(--md-sys-color-error-container);
   color: var(--md-sys-color-on-error-container);
+}
+
+.btn--tonal {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
 }
 
 .btn--text {

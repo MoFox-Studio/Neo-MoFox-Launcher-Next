@@ -3,7 +3,12 @@
  * 以可控延迟、事件和内存状态复现渲染进程依赖的主进程交互。
  */
 import type { MofoxApi, MofoxEventMap, Unsubscribe } from '@shared/ipc';
-import type { Instance, InstanceTerminalDirKind } from '@shared/domain/instance';
+import type {
+  Instance,
+  InstanceIntegrityIssue,
+  InstanceTerminalDirKind,
+  UpdateInterruptedIssue,
+} from '@shared/domain/instance';
 import type { InstallTaskSnapshot, InstallStepId } from '@shared/domain/install';
 const mockInstallTasks = new Map<string, InstallTaskSnapshot>();
 import {
@@ -93,6 +98,7 @@ const instances: Instance[] = [
       metadata: null,
     },
     status: 'running',
+    health: 'healthy',
     createdAt: Date.now() - 86_400_000 * 42,
     lastStartedAt: Date.now() - 3_600_000 * 5,
     autoStart: true,
@@ -110,6 +116,7 @@ const instances: Instance[] = [
       metadata: null,
     },
     status: 'stopped',
+    health: 'healthy',
     createdAt: Date.now() - 86_400_000 * 9,
     lastStartedAt: null,
     autoStart: false,
@@ -127,8 +134,28 @@ const instances: Instance[] = [
       metadata: null,
     },
     status: 'error',
+    health: 'healthy',
     createdAt: Date.now() - 86_400_000 * 120,
     lastStartedAt: Date.now() - 86_400_000 * 2,
+    autoStart: false,
+    extra: { isLike: false },
+  },
+  {
+    // 演示用更新中断实例：启动时会被启动检查弹窗识别为可恢复原版本。
+    id: 'ins-update-interrupted',
+    name: '更新中断 · 待恢复',
+    mofoxInstallDir: 'F:\\MoFox\\interrupted',
+    venvDir: 'F:\\MoFox\\interrupted\\.venv',
+    platform: {
+      id: 'napcat',
+      installDir: 'F:\\MoFox\\interrupted\\napcat',
+      version: '4.2.17',
+      metadata: null,
+    },
+    status: 'stopped',
+    health: 'updating',
+    createdAt: Date.now() - 86_400_000 * 2,
+    lastStartedAt: null,
     autoStart: false,
     extra: { isLike: false },
   },
@@ -374,6 +401,7 @@ export const mockApi: MofoxApi = {
     // 模拟启动态到运行态的异步事件序列，并在完成后开始全部日志流。
     const ins = instances.find((i) => i.id === id);
     if (!ins) throw new Error(`unknown instance ${id}`);
+    if (ins.health !== 'healthy') throw new Error('实例状态异常，无法启动');
     ins.status = 'starting';
     emit('instance-status-changed', { instanceId: id, status: 'starting' });
     await delay(900);
@@ -534,7 +562,36 @@ export const mockApi: MofoxApi = {
     return `D:\\MoFox\\exports\\${id}_${source}_${Date.now()}.log`;
   },
   async checkInstancesIntegrity() {
-    return [];
+    const broken: InstanceIntegrityIssue[] = instances
+      .filter((instance) => instance.health === 'broken')
+      .map((instance) => ({
+        instanceId: instance.id,
+        name: instance.name,
+        problems: ['platform'],
+      }));
+    const interrupted: UpdateInterruptedIssue[] = instances
+      .filter((instance) => instance.health === 'updating')
+      .map((instance) => ({
+        instanceId: instance.id,
+        name: instance.name,
+        recoverable: true,
+      }));
+    return { broken, interrupted };
+  },
+  async recoverInstanceUpdate(instanceId) {
+    const ins = instances.find((i) => i.id === instanceId);
+    if (!ins) throw new Error(`unknown instance ${instanceId}`);
+    ins.health = 'healthy';
+    emit('instance-health-changed', { instanceId, health: 'healthy' });
+    return { ...ins };
+  },
+  async dismissInstanceUpdate(instanceId) {
+    const ins = instances.find((i) => i.id === instanceId);
+    if (!ins) throw new Error(`unknown instance ${instanceId}`);
+    // 演示「不恢复」：原平台目录缺失且放弃恢复，按完整性语义标记为损坏。
+    ins.health = 'broken';
+    emit('instance-health-changed', { instanceId, health: 'broken' });
+    return { ...ins };
   },
 
   async startInstall(request) {
@@ -605,6 +662,7 @@ export const mockApi: MofoxApi = {
             }
           : { id: null, installDir: null, version: null, metadata: null },
         status: 'stopped',
+        health: 'healthy',
         createdAt: Date.now(),
         lastStartedAt: null,
         autoStart: false,
@@ -669,6 +727,7 @@ export const mockApi: MofoxApi = {
             }
           : { id: null, installDir: null, version: null, metadata: null },
       status: 'stopped',
+      health: 'healthy',
       createdAt: Date.now(),
       lastStartedAt: null,
       autoStart: false,

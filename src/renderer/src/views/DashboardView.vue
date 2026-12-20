@@ -32,7 +32,10 @@ const runningCount = computed(
   () => favoriteInstances.value.filter((instance) => instance.status === 'running').length,
 );
 const problemCount = computed(
-  () => favoriteInstances.value.filter((instance) => instance.status === 'error').length,
+  () =>
+    favoriteInstances.value.filter(
+      (instance) => instance.status === 'error' || instance.health === 'broken',
+    ).length,
 );
 const hasAnyInstances = computed(() => instancesStore.instances.length > 0);
 

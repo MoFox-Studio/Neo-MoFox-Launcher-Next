@@ -2,40 +2,73 @@ import { describe, expect, it, vi } from 'vitest';
 import { IPC_INVOKE_CHANNELS } from '../../../src/shared/ipc';
 import { registerIntegrityIpc } from '../../../src/main/ipc/integrity';
 
-/** 验证完整性检查通道的注册与错误序列化。 */
+/** 验证完整性检查与更新中断处理通道的注册与错误序列化。 */
 function createActions() {
-  return { check: vi.fn() };
+  return {
+    check: vi.fn(),
+    recover: vi.fn(),
+    dismiss: vi.fn(),
+  };
+}
+
+function createIpcMain() {
+  const handlers = new Map<string, (...args: unknown[]) => unknown>();
+  const ipcMain = {
+    handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
+      handlers.set(channel, handler),
+  };
+  return { handlers, ipcMain };
 }
 
 describe('registerIntegrityIpc', () => {
-  it('registers the integrity check channel and forwards the result', async () => {
-    const handlers = new Map<string, (...args: unknown[]) => unknown>();
-    const ipcMain = {
-      handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
-        handlers.set(channel, handler),
-    };
+  it('registers the integrity channels and forwards results', async () => {
+    const { handlers, ipcMain } = createIpcMain();
     const actions = createActions();
-    actions.check.mockResolvedValue([{ instanceId: 'one', name: 'One', problems: ['mofox'] }]);
+    actions.check.mockResolvedValue({
+      broken: [{ instanceId: 'one', name: 'One', problems: ['mofox'] }],
+      interrupted: [{ instanceId: 'two', name: 'Two', recoverable: true }],
+    });
+    actions.recover.mockResolvedValue({ id: 'two', health: 'healthy' });
+    actions.dismiss.mockResolvedValue({ id: 'two', health: 'broken' });
     registerIntegrityIpc(ipcMain, actions);
 
-    const handler = handlers.get(IPC_INVOKE_CHANNELS.checkInstancesIntegrity);
-    const result = (await handler?.({})) as {
-      instanceId: string;
-      name: string;
-      problems: string[];
-    }[];
+    const check = (await handlers.get(IPC_INVOKE_CHANNELS.checkInstancesIntegrity)?.({})) as {
+      broken: { instanceId: string }[];
+      interrupted: { instanceId: string }[];
+    };
+    const recovered = (await handlers.get(IPC_INVOKE_CHANNELS.recoverInstanceUpdate)?.(
+      {},
+      'two',
+    )) as { health: string };
+    const dismissed = (await handlers.get(IPC_INVOKE_CHANNELS.dismissInstanceUpdate)?.(
+      {},
+      'two',
+    )) as { health: string };
 
-    expect([...handlers.keys()]).toEqual([IPC_INVOKE_CHANNELS.checkInstancesIntegrity]);
+    expect([...handlers.keys()]).toEqual([
+      IPC_INVOKE_CHANNELS.checkInstancesIntegrity,
+      IPC_INVOKE_CHANNELS.recoverInstanceUpdate,
+      IPC_INVOKE_CHANNELS.dismissInstanceUpdate,
+    ]);
     expect(actions.check).toHaveBeenCalledOnce();
-    expect(result[0]?.instanceId).toBe('one');
+    expect(actions.recover).toHaveBeenCalledWith('two');
+    expect(actions.dismiss).toHaveBeenCalledWith('two');
+    expect(check.broken[0]?.instanceId).toBe('one');
+    expect(check.interrupted[0]?.instanceId).toBe('two');
+    expect(recovered.health).toBe('healthy');
+    expect(dismissed.health).toBe('broken');
+  });
+
+  it('rejects missing instance IDs on update channels', async () => {
+    const { handlers, ipcMain } = createIpcMain();
+    registerIntegrityIpc(ipcMain, createActions());
+
+    const invocation = handlers.get(IPC_INVOKE_CHANNELS.recoverInstanceUpdate)?.({}, '  ');
+    await expect(invocation).rejects.toThrow('MOFOX_ERROR:');
   });
 
   it('serializes service errors into the cross-process error protocol', async () => {
-    const handlers = new Map<string, (...args: unknown[]) => unknown>();
-    const ipcMain = {
-      handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
-        handlers.set(channel, handler),
-    };
+    const { handlers, ipcMain } = createIpcMain();
     const actions = createActions();
     actions.check.mockRejectedValue(new Error('disk failure'));
     registerIntegrityIpc(ipcMain, actions);

@@ -54,7 +54,7 @@ function createPty() {
 
 describe('InstanceRuntimeService', () => {
   it('serializes concurrent starts and permits restart after a natural exit', async () => {
-    const repository = createRepository(createInstance());
+    const repository = createRepository(createPlatformOnlyInstance());
     const handles: ReturnType<typeof createPty>[] = [];
     const factory = vi.fn(() => {
       const pty = createPty();
@@ -90,7 +90,7 @@ describe('InstanceRuntimeService', () => {
     await service.stop('one');
   });
   it('starts the platform process, forwards output and stops idempotently', async () => {
-    const instance = createInstance();
+    const instance = createPlatformOnlyInstance();
     const repository = createRepository(instance);
     const platform = {
       id: 'test',
@@ -184,7 +184,7 @@ describe('InstanceRuntimeService', () => {
     await service.stop(instance.id);
   });
 
-  it('starts MoFox-only when the platform entry is missing', async () => {
+  it('marks the instance broken and rejects start when the platform entry is missing', async () => {
     const mofoxDir = await createMofoxDir();
     const instance = createInstance(mofoxDir);
     const repository = createRepository(instance);
@@ -206,11 +206,37 @@ describe('InstanceRuntimeService', () => {
       helper,
     );
 
-    await service.start(instance.id);
-
-    expect(service.getStats(instance.id).mofox.running).toBe(true);
+    await expect(service.start(instance.id)).rejects.toThrow('文件不完整');
+    expect(repository.current.health).toBe('broken');
+    expect(service.getStats(instance.id).mofox.running).toBe(false);
     expect(service.getStats(instance.id).platform.running).toBe(false);
-    await service.stop(instance.id);
+  });
+
+  it('rejects starting a broken or updating instance', async () => {
+    for (const health of ['broken', 'updating'] as const) {
+      const mofoxDir = await createMofoxDir();
+      const instance = { ...createInstance(mofoxDir), health };
+      const repository = createRepository(instance);
+      const helper = new ProcessHelper(
+        vi.fn(() => createPty()),
+        FAST_TIMINGS,
+      );
+      const service = new InstanceRuntimeService(
+        repository,
+        new PlatformRegistry([
+          {
+            id: 'test',
+            runsOwnProcess: true,
+            getStartCommand: async () => ({ command: 'bot', args: [], cwd: mofoxDir }),
+          } as never,
+        ]),
+        { statusChanged: vi.fn(), ptyData: vi.fn() },
+        helper,
+      );
+
+      await expect(service.start(instance.id)).rejects.toThrow('实例');
+      expect(helper.has(`one:mofox`)).toBe(false);
+    }
   });
 
   it('passes the launcher supervision marker to the MoFox process', async () => {
@@ -243,7 +269,7 @@ describe('InstanceRuntimeService', () => {
   });
 
   it('keeps per-source log buffers and clears them independently', async () => {
-    const instance = createInstance();
+    const instance = createPlatformOnlyInstance();
     const repository = createRepository(instance);
     const platform = {
       id: 'test',
@@ -272,7 +298,7 @@ describe('InstanceRuntimeService', () => {
   });
 
   it('writes stdin and resizes the targeted PTY', async () => {
-    const instance = createInstance();
+    const instance = createPlatformOnlyInstance();
     const repository = createRepository(instance);
     const platform = {
       id: 'test',
@@ -304,7 +330,7 @@ describe('InstanceRuntimeService', () => {
   });
 
   it('restart stops then starts again', async () => {
-    const instance = createInstance();
+    const instance = createPlatformOnlyInstance();
     const repository = createRepository(instance);
     const platform = {
       id: 'test',
@@ -325,7 +351,8 @@ describe('InstanceRuntimeService', () => {
     await service.start(instance.id);
     await service.restart(instance.id);
 
-    expect(platform.getStartCommand).toHaveBeenCalledTimes(2);
+    // 两次启动前完整性探测 + 两次实际启动命令解析。
+    expect(platform.getStartCommand).toHaveBeenCalledTimes(4);
     expect(repository.current.status).toBe('running');
   });
 
@@ -393,7 +420,7 @@ describe('InstanceRuntimeService', () => {
   });
 
   it('restarts a single process source', async () => {
-    const instance = createInstance();
+    const instance = createPlatformOnlyInstance();
     const repository = createRepository(instance);
     const platform = {
       id: 'test',
@@ -414,13 +441,14 @@ describe('InstanceRuntimeService', () => {
     await service.startSource(instance.id, 'platform');
     await service.restartSource(instance.id, 'platform');
 
-    expect(platform.getStartCommand).toHaveBeenCalledTimes(2);
+    // 两次启动前完整性探测 + 两次实际启动命令解析。
+    expect(platform.getStartCommand).toHaveBeenCalledTimes(4);
     expect(service.getStats(instance.id).platform.running).toBe(true);
     await service.stop(instance.id);
   });
 
   it('rejects starting a source without an install entry', async () => {
-    const instance = createInstance();
+    const instance = createPlatformOnlyInstance();
     const repository = createRepository(instance);
     const platform = {
       id: 'test',
@@ -446,7 +474,7 @@ describe('InstanceRuntimeService', () => {
   });
 
   it('exports ANSI-stripped logs through the injected writer', async () => {
-    const instance = createInstance();
+    const instance = createPlatformOnlyInstance();
     const repository = createRepository(instance);
     const platform = {
       id: 'test',
@@ -480,7 +508,7 @@ describe('InstanceRuntimeService', () => {
   });
 
   it('treats a user-initiated stop that exits with a non-zero code as stopped, not error', async () => {
-    const instance = createInstance();
+    const instance = createPlatformOnlyInstance();
     const repository = createRepository(instance);
     const platform = {
       id: 'test',
@@ -513,7 +541,7 @@ describe('InstanceRuntimeService', () => {
   });
 
   it('marks the instance as error when the process exits abnormally', async () => {
-    const instance = createInstance();
+    const instance = createPlatformOnlyInstance();
     const repository = createRepository(instance);
     const platform = {
       id: 'test',
@@ -640,11 +668,17 @@ function createInstance(installPath = 'D:\\Bot'): Instance {
     venvDir: join(installPath, '.venv'),
     platform: { id: 'test', runsOwnProcess: true, installDir: installPath, version: '1' },
     status: 'stopped',
+    health: 'healthy',
     createdAt: 1,
     lastStartedAt: null,
     autoStart: false,
     extra: { isLike: false },
   };
+}
+
+/** 仅配置平台（不配置主程序目录）的实例，用于覆盖平台进程生命周期。 */
+function createPlatformOnlyInstance(): Instance {
+  return { ...createInstance(), mofoxInstallDir: '' };
 }
 
 async function createMofoxDir(): Promise<string> {
